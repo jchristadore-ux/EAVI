@@ -84,7 +84,7 @@ navigation lists every floor; **Floor report** in a floor's header (Room Invento
   thumbnails and open full size in the photograph viewer. **Copy link** copies the page's address: it opens for people
   signed in to the same workspace (row-level security decides what they see) and shows the records as they are then.
 - **Download PDF**: Letter, portrait. Cover (marked *Proof of Concept*), executive overview, floor summary with each
-  room's page number, one section per room starting on a new page, the consolidated punch list, report notes; page
+  room's page number, one section per room starting on a new page, the consolidated punch list; page
   numbers, report title and section in the header, a confidentiality line in the footer; bookmarks for every section
   and room. A device profile (every field beside its photographs) is kept on one page whenever it fits on one.
 - **Download web report**: one HTML file with its styles, script and every photograph inside it. Its own
@@ -92,14 +92,12 @@ navigation lists every floor; **Floor report** in a floor's header (Room Invento
   desktop, *Go to…* on a phone), every picture opens full size (arrow keys and Esc work), prints one room per page.
 - **Photograph quality** for both files: *Standard* (long edge 1,280 px, JPEG 0.80) keeps a floor small enough to send;
   *High* (2,048 px, 0.86) keeps more detail. Originals are never changed. A photograph whose image file cannot be loaded
-  (not on the device and not reachable in the workspace) is shown as *Image file not available* with its ID and listed
-  in the report notes; no other picture takes its place.
+  (not on the device and not reachable in the workspace) is shown as *Image file not available* with its ID; no other picture takes its place.
 
 **Trimmed 30 November 2026 (owner's request).** The cover reads *<organization> – <nth> Floor – AV Environment
 Audit* (organization from Settings → Organization name; left out when empty), without the product line or the address.
 The per-device field table is gone from the overview. A room's section leaves out the room name, type, inventory status
-and dates, notes and last device activity, and shows one room overview photograph (the latest; earlier overviews are
-named in the report notes). The device table has no status column and shows *N/A* for a missing serial number, IP or
+and dates, notes and last device activity, and shows one room overview photograph (the latest). The device table has no status column and shows *N/A* for a missing serial number, IP or
 MAC address. Each device profile shows only manufacturer, model number, serial number, IP address and MAC address
 (*N/A* when empty) beside its photographs. The model still carries every field (tests check it); the renderers show
 the subset.
@@ -115,10 +113,10 @@ their photographs), have their own short sections. Then the room's punch list (e
 related device, date identified, who added it, when and by whom it was resolved, notes), or *No punchlist items
 currently recorded for this room.*
 
-Report notes name what is not in the report and why: archived rooms, archived device records and their photographs,
-any other photograph on the floor not linked to a room or device shown; and the fields the data model does not have,
-decided from `schema.js` (punch list priority, category, corrective action, a named owner and photographs; device
-condition; a general configuration field). Nothing is assigned or inferred to fill them.
+**Report notes removed 30 November 2026 (owner's request).** The report no longer ends with a notes section. The
+model still works out what is not shown (archived rooms, archived device records and their photographs, earlier room
+overviews, other photographs not linked to a room or device shown) and the fields the data model does not have;
+nothing is assigned or inferred to fill them, and archived and superseded records stay out of the report.
 
 Generating a report reads records only. Photographs not yet on the device are downloaded from the workspace and kept
 on the device, as when they are opened in the viewer. Each saved file is recorded in the change history.

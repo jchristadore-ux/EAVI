@@ -2762,7 +2762,7 @@
     assert(txt.indexOf('(' + FRP.NO_PUNCH + ')') >= 0, 'a room without punch items says so');
     [x.cam.code, x.disp.code, x.bar.code, 'N/A', 'PROOF OF CONCEPT'].forEach(function (sv) { assert(txt.indexOf('(' + sv) >= 0, 'the PDF shows ' + sv); });
     assert(/\/Outlines \d+ 0 R \/PageMode \/UseOutlines/.test(txt) && /<< \/Type \/Outlines \/First \d+ 0 R \/Last \d+ 0 R \/Count \d+ >>/.test(txt), 'bookmarks');
-    eq((txt.match(/<< \/Title <FEFF[0-9A-F]*> \/Parent/g) || []).length, 4 + 1 + m.rooms.length + 1, 'one bookmark per section and per room');
+    eq((txt.match(/<< \/Title <FEFF[0-9A-F]*> \/Parent/g) || []).length, 4 + m.rooms.length + 1, 'one bookmark per section and per room');
   });
   test('floor report web page: one self-contained file that loads nothing and connects nowhere, shows every room, device, photograph and punch item, keeps record text as text, and opens pictures full size', async function () {
     const x = await reportFloor();
@@ -2778,7 +2778,7 @@
     m.rooms.forEach(function (r) { r.devices.forEach(function (d) { assert(t.indexOf('id="device-' + d.code + '"') >= 0, 'device ' + d.code); }); });
     assert(t.indexOf('&lt;img src=x onerror=alert(1)&gt; label missing') >= 0 && t.indexOf('<img src=x') < 0, 'record text stays text');
     eq((t.match(/<script>/g) || []).length, 1, 'one script: the picture viewer and the room menu');
-    assert(t.indexOf(FRP.NO_PUNCH) >= 0 && t.indexOf('id="punchlist"') >= 0 && t.indexOf('id="notes"') >= 0);
+    assert(t.indexOf(FRP.NO_PUNCH) >= 0 && t.indexOf('id="punchlist"') >= 0);
     /* in a browser: a picture opens full size; at phone width nothing spills sideways */
     const frame = document.createElement('iframe');
     frame.style.cssText = 'width:390px;height:700px;border:0;position:fixed;left:-2000px;top:0';
