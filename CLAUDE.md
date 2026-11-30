@@ -136,6 +136,21 @@ powershell -ExecutionPolicy Bypass -File tools\validate-outputs.ps1   # check th
   smoothing. The preview's styles in `app.css` are the web report's (`FR.WEB_CSS`) scoped to `.fr-paper`: change both.
 - 85 tests pass (`docs/TEST_REPORT.md`), run in headless Chrome on Linux; `validate-outputs.ps1` not run for this change.
 
+## Room directory paste (30 November 2026)
+
+- The client's room directory has no export: a room's record (`Label: value` lines) is copied and pasted into
+  *Room Inventory -> Paste from room directory* or a room's *Paste from directory*. `app/js/roompaste.js`
+  (`EV.roomPaste`); reference in `docs/INVENTORY.md` section 1d. Owner's choice: **fill blanks only** — nothing is
+  ever overwritten; differences are shown; devices the directory names that are not recorded can be added as listed.
+- Room IDs differ between the directory and the inventory (`EVR-NY20-MADRID` vs `EVR-20-MADRID`, `36-Hudson`,
+  `EVR19-Q`): matched as floor + name (`RP.canon`). The parser is built from one real record (Madrid, a PC + USB Zoom
+  room); records of other room types (Neat, codecs, Teams) have not been seen yet — new labels show as "Lines not used".
+- New field source `directory` in `S.FIELD_SOURCES`. No schema change. The application still names no client: the
+  feature says "room directory".
+- Checked read-only against the live workspace (Madrid): PC matched on IP (serial to fill; IBM vs Lenovo differs),
+  camera matched, two Jabras fit (nothing filled), Poly TC10 8L242990456AFP / .138 not recorded in the room.
+- 89 tests pass (`docs/TEST_REPORT.md`), run in headless Chrome on Linux.
+
 ## Open items, in priority order
 
 1. Hosting is decided (owner, 12 November 2026): a **public** GitHub Pages site is acceptable for the application

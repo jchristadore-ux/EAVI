@@ -1336,6 +1336,7 @@
         ['asset record', function () { return w.EV.assets.open(dev.id); }], ['capture screen', function () { return w.EV.identify.open({ room: w.EV.store.get('rooms', a22B.room_id) }); }],
         ['compare and merge', function () { const o = store.all('devices').find(function (x) { return x.is_demo && x.id !== dev.id && !x.archived; }); return w.EV.assets.mergeSheet(dev.id, o.id); }],
         ['export mapping editor', function () { return w.EV.assetExport.editMapping(null); }],
+        ['room directory paste', function () { return w.EV.roomPaste.open({ room: w.EV.store.get('rooms', a22B.room_id) }); }],
         ['punch list item', function () { const it = w.EV.punch.add(w.EV.store.get('rooms', a22B.room_id), 'Phone-width punch item', 'integrator')[0]; return w.EV.punch.edit(it.id); }]];
       for (const s of sheets) {
         s[1](); await wait(160);
@@ -1758,6 +1759,138 @@
     assert(history.indexOf('"f":"display_config","from":"","to":"Replaced display"') >= 0 || history.indexOf('"from":"Existing display","to":"Replaced display"') >= 0, 'the change is in the room\'s history: ' + history);
     assert(store.all('activity_log').some(function (l) { return l.action === 'imported' && /2 existing rooms updated \(3 fields\)/.test(l.summary); }), 'and the import summary says updated');
     eq(RI.plan(RI.read(csv), { replace: true }).counts.fill, 0, 'the same list again changes nothing');
+  });
+  /* ------------------------------------------------------------------ room directory paste */
+  const DIRECTORY_SAMPLE = [
+    'Room: EVR-NY20-MADRID', 'Office: New York - 55 East 52nd', 'Snapshot: 2026-11-16 (not live)', 'Reported health: No reported alert', 'Zoom status: Available',
+    'Issue: No issue reported', 'System: Other - PC + USB devices', 'Platform: Lenovo Windows PC', 'Camera: Poly Studio E60', 'Audio / DSP: Jabra', 'Controller(s): Poly TC10',
+    'Room computer serial: MZ024PQ0', 'Device IP addresses: Computer : 10.230.152.132; Controller : 10.230.152.138', 'Controller serials: Poly TC10: 8L242990456AFP',
+    'Controller IPs: Poly TC10: 10.230.152.138', 'Notes: Zoom path: US > NY > NYC > 55 East > 20; Calendar: 5520 Room A'].join('\n');
+  function directoryFixture() {
+    if (ctx.dir) return ctx.dir;
+    const b = store.create('buildings', { name: '55 East 52nd St. Test', address: '', identifier: '', floors_count: null, site_contact: '', notes: '', archived: false });
+    const f = store.create('floors', { building_id: b.id, number: '20', designation: '', infrastructure_notes: '', audit_status_override: '', sort_order: 20, archived: false });
+    const madrid = A.addRoom(f, { number: 'EVR-20-MADRID', name: '', camera_config: 'Poly E60 (2215-88615-001)', conferencing_platform: '', notes: '' });
+    const hk = A.addRoom(f, { number: 'EVR-NY20-HONG KONG', name: '' });
+    const q = A.addRoom(f, { number: 'EVR-20-Q', name: '' });
+    const I = EV.inv;
+    const pc = I.create(madrid, { category: 'Zoom Room appliance', manufacturer: 'IBM', model: 'Thinkpad', ip_address: '10.230.152.132', serial_status: 'unavailable' }, null, { silent: true });
+    const cam = I.create(madrid, { category: 'Camera', manufacturer: 'Poly', model: 'Studio E60', serial_number: 'FJ244614A77BFY' }, null, { silent: true });
+    const j1 = I.create(madrid, { category: 'Microphone endpoint', manufacturer: 'Jabra', model: 'Speak2 75' }, null, { silent: true });
+    const j2 = I.create(madrid, { category: 'Microphone endpoint', manufacturer: 'Jabra', model: 'Speak2 75' }, null, { silent: true });
+    const pad = I.create(madrid, { category: 'Touch panel', manufacturer: 'Neat', model: 'Pad Pro', ip_address: '10.230.152.145' }, null, { silent: true });
+    const tsw = I.create(madrid, { category: 'Touch panel', manufacturer: 'Crestron', model: 'TSW-1060' }, null, { silent: true });
+    const hkTc = I.create(hk, { category: 'Touch panel', manufacturer: 'Poly', model: 'TC10', serial_number: '8L2429904423FP', ip_address: '10.230.152.139' }, null, { silent: true });
+    ctx.dir = { b: b, f: f, madrid: madrid, hk: hk, q: q, pc: pc, cam: cam, j1: j1, j2: j2, pad: pad, tsw: tsw, hkTc: hkTc };
+    return ctx.dir;
+  }
+  test('room directory paste: a pasted record is read, its room and devices are found, and only empty fields are offered — inferred values unticked', function () {
+    const RP = EV.roomPaste, x = directoryFixture();
+    const p = RP.parse(DIRECTORY_SAMPLE);
+    eq([p.rooms.length, p.problems, p.rooms[0].id, p.rooms[0].unknown], [1, [], 'EVR-NY20-MADRID', []], 'one record, every line understood');
+    eq(p.rooms[0].values.notes, 'Zoom path: US > NY > NYC > 55 East > 20; Calendar: 5520 Room A', 'a value keeps its own colons');
+    eq(p.rooms[0].devices.map(function (d) { return [d.kind, d.manufacturer, d.model, d.serial, d.ip]; }), [
+      ['computer', 'Lenovo', '', 'MZ024PQ0', '10.230.152.132'], ['camera', 'Poly', 'Studio E60', '', ''], ['audio', 'Jabra', '', '', ''], ['controller', 'Poly', 'TC10', '8L242990456AFP', '10.230.152.138']],
+      'the computer, camera, audio device and controller, each with its serial and IP; the computer\'s platform names its maker, not a model');
+    eq([RP.canon('EVR-NY20-MADRID'), RP.canon('EVR-20-MADRID'), RP.canon('36-Hudson'), RP.canon('EVR19-Q')],
+      [{ floor: '20', rest: 'MADRID' }, { floor: '20', rest: 'MADRID' }, { floor: '36', rest: 'HUDSON' }, { floor: '19', rest: 'Q' }], 'room IDs written different ways compare as floor and name');
+    const rv = RP.review(p);
+    const b = rv[0];
+    eq([b.match, b.room && b.room.id, b.found.building && b.found.building.id], ['auto', x.madrid.id, x.b.id], 'EVR-NY20-MADRID is found as EVR-20-MADRID in the building the office line names');
+    eq(b.roomRows.map(function (r) { return [r.field, r.status, r.inferred]; }), [['camera_config', 'different', false], ['conferencing_platform', 'fill', true], ['notes', 'fill', false]], 'room details');
+    const dv = function (k) { return b.devices.find(function (d) { return d.dd.kind === k; }); };
+    eq([dv('computer').status, dv('computer').device.id, dv('computer').by], ['matched', x.pc.id, 'IP address'], 'the computer is matched on its IP address');
+    eq(dv('computer').fields.map(function (f) { return [f.field, f.status]; }), [['manufacturer', 'different'], ['serial_number', 'fill'], ['ip_address', 'same']], 'IBM against Lenovo is a difference; the empty serial can be filled');
+    eq([dv('camera').status, dv('camera').device.id], ['matched', x.cam.id], 'the camera is matched on manufacturer and model');
+    eq([dv('audio').status, dv('audio').several.length, dv('audio').fields.length], ['several', 2, 0], 'two Jabras fit: nothing is filled');
+    eq([dv('controller').status, dv('controller').elsewhere], ['missing', []], 'the TC10 is not in the room, and its serial is not recorded anywhere');
+    eq(b.extra.map(function (d) { return d.id; }).sort(), [x.pad.id, x.tsw.id].sort(), 'the room\'s other touch panels are shown as not in the record');
+    const on = RP.defaults(rv);
+    eq(Object.keys(on).sort(), ['0|dev:0:serial_number', '0|room:notes'], 'read values are ticked; the inferred platform and the device to add are not');
+    const c = RP.counts(rv, on);
+    eq([c.fills, c.ticked, c.different, c.missing, c.several, c.adds], [3, 2, 2, 1, 1, 0]);
+  });
+  test('room directory paste: applying fills only what was ticked, never overwrites, records the source, lists a device not yet seen, and a second paste changes nothing', function () {
+    const RP = EV.roomPaste, x = directoryFixture();
+    const p = RP.parse(DIRECTORY_SAMPLE);
+    const on = RP.defaults(RP.review(p));
+    on['0|add:dev:3'] = true;
+    /* meanwhile someone fills the camera's room field — it stays theirs */
+    const done = RP.apply(p, {}, on);
+    eq([done.roomFields, done.deviceFields, done.devices, done.added, done.different], [1, 1, 1, 1, 2]);
+    const room = store.get('rooms', x.madrid.id), pc = store.get('devices', x.pc.id);
+    assert(/Room directory: EVR-NY20-MADRID \(snapshot 2026-11-16 \(not live\)\)/.test(room.notes) && /Calendar: 5520 Room A/.test(room.notes), 'empty notes take the directory\'s identity of the room: ' + room.notes);
+    eq([room.conferencing_platform, room.camera_config], ['', 'Poly E60 (2215-88615-001)'], 'an unticked inferred value is not written; a set value is not changed');
+    eq([pc.serial_number, pc.manufacturer, pc.field_sources.serial_number, pc.serial_status], ['MZ024PQ0', 'IBM', 'directory', 'unknown'], 'the serial is filled from the directory, captured but not verified; the maker is left as recorded');
+    eq(EV.inv.sourceLabel('directory'), 'Room directory (pasted record)');
+    const tc = store.all('devices').find(function (d) { return d.room_id === x.madrid.id && d.serial_number === '8L242990456AFP'; });
+    assert(tc, 'the controller is added');
+    eq([tc.presence, tc.category, tc.manufacturer, tc.model, tc.ip_address, tc.field_sources.serial_number], ['listed', 'Touch panel', 'Poly', 'TC10', '10.230.152.138', 'directory'], 'as Listed — not yet seen, with the directory as its source');
+    assert(EV.inv.asset(tc).status === 'listed', 'and the inventory counts it as listed, not seen');
+    assert(store.all('activity_log').some(function (l) { return l.action === 'imported' && l.entity_id === x.madrid.id && /Room directory record EVR-NY20-MADRID/.test(l.summary) && /1 room field and 1 device field filled in, 1 device listed/.test(l.summary); }), 'the paste is in the room\'s history');
+    const again = RP.review(RP.parse(DIRECTORY_SAMPLE));
+    const c2 = RP.counts(again, RP.defaults(again));
+    eq([c2.ticked, c2.missing], [0, 0], 'the same record again offers nothing to fill and nothing to add');
+    eq(again[0].devices.find(function (d) { return d.dd.kind === 'controller'; }).by, 'Serial number', 'the listed controller is now matched on its serial');
+    eq(X.validate(X.collect(X.resolveScope({ mode: 'full' })), null, null).structural_errors, 0, 'records export cleanly');
+    /* on site the controller is looked for and is not there: it leaves the active inventory, its record is kept */
+    EV.inv.markNotFound(store.get('devices', tc.id));
+    eq(RP.counts(RP.review(RP.parse(DIRECTORY_SAMPLE)), {}).missing, 1, 'a device marked not found is offered again as missing, so the difference stays visible');
+  });
+  test('room directory paste: several rooms at once, a serial recorded elsewhere is reported and never copied, a room chosen by hand, a mismatched room is warned, read-only applies nothing', function () {
+    const RP = EV.roomPaste, x = directoryFixture();
+    const text = 'Room: EVR-NY20-Q\nOffice: New York - 55 East 52nd\nController(s): Poly TC10\nController serials: Poly TC10: 8L2429904423FP\n\n' +
+      'Room: EVR-NY99-NOWHERE\nCamera: Poly Studio E60\nWidget count: 3\nthis line carries on the widget count';
+    const p = RP.parse(text);
+    eq(p.rooms.map(function (r) { return r.id; }), ['EVR-NY20-Q', 'EVR-NY99-NOWHERE'], 'two records');
+    eq(p.rooms[1].unknown, [['Widget count', '3 this line carries on the widget count']], 'a line that is not understood is kept and shown, a continuation line joins it');
+    const rv = RP.review(p);
+    eq([rv[0].room && rv[0].room.id, rv[1].room, rv[1].match], [x.q.id, null, 'none'], 'EVR-NY20-Q is found; NOWHERE is not');
+    const ctl = rv[0].devices[0];
+    eq(ctl.status, 'missing');
+    assert(ctl.elsewhere.length === 1 && ctl.elsewhere[0].indexOf(x.hkTc.code) >= 0, 'the serial is reported as recorded on the Hong Kong controller: ' + ctl.elsewhere.join(' | '));
+    /* chosen by hand: NOWHERE set against Madrid, whose camera is already recorded */
+    const rv2 = RP.review(p, { rooms: { 1: x.madrid.id } });
+    eq([rv2[1].match, rv2[1].devices[0].status], ['chosen', 'matched'], 'a room chosen by hand is used');
+    /* a serial already on another device is never filled in on this one */
+    store.update('devices', x.cam.id, { serial_number: '' });
+    const rv3 = RP.review(RP.parse('Room: EVR-NY20-MADRID\nCamera: Poly Studio E60\nController(s): Poly TC10\nController serials: Poly TC10: 8L2429904423FP'));
+    eq([rv3[0].devices[1].status, rv3[0].devices[1].elsewhere.length], ['missing', 1], 'Madrid has no TC10 for the Hong Kong serial, and the serial is shown as recorded there');
+    store.update('devices', x.cam.id, { serial_number: 'FJ244614A77BFY' });
+    store.update('devices', x.pc.id, { serial_number: '' });   /* the earlier paste filled it */
+    const rv4 = RP.review(RP.parse('Room: EVR-NY20-MADRID\nPlatform: IBM Thinkpad\nRoom computer serial: 8L2429904423FP\nDevice IP addresses: Computer : 10.230.152.132'));
+    const f4 = rv4[0].devices[0].fields.find(function (f) { return f.field === 'serial_number'; });
+    eq([f4.status, f4.why.indexOf(x.hkTc.code) >= 0], ['blocked', true], 'a serial recorded on another device is shown, not filled');
+    eq(RP.defaults(rv4)['0|dev:0:serial_number'], undefined, 'and is not ticked');
+    store.update('devices', x.pc.id, { serial_number: 'MZ024PQ0' });
+    /* opened from a room the record does not name */
+    const rv5 = RP.review(RP.parse(DIRECTORY_SAMPLE), { room: x.hk.id });
+    eq([rv5[0].room.id, rv5[0].match], [x.hk.id, 'chosen']);
+    assert(rv5[0].notes.some(function (n) { return n.tone === 'warn' && /does not look like EVR-NY20-HONG KONG/.test(n.text) && /fits EVR-20-MADRID/.test(n.text); }), 'the mismatch is warned');
+    eq(RP.parse('just some text').problems.length > 0 && RP.parse('').rooms.length, 0, 'text with no Room line is refused');
+    store.readOnly = true;
+    try { let threw = false; try { RP.apply(RP.parse(DIRECTORY_SAMPLE), {}, { '0|room:conferencing_platform': true }); } catch (e) { threw = true; } assert(threw, 'read-only accounts cannot apply'); }
+    finally { store.readOnly = false; }
+    eq(store.get('rooms', x.madrid.id).conferencing_platform, '', 'nothing was written');
+  });
+  test('room directory paste screen: opened from the room, the record is checked, an inferred value is ticked by hand and applied', async function () {
+    const x = directoryFixture();
+    EV.go('/rooms/room/' + x.madrid.id); await wait(120);
+    document.getElementById('room-paste').click(); await wait(120);
+    const ta = document.getElementById('room-paste-text');
+    assert(ta && document.querySelector('.sheet'), 'the paste sheet opens from the room');
+    ta.value = DIRECTORY_SAMPLE; ta.dispatchEvent(new Event('input', { bubbles: true })); await wait(60);
+    document.getElementById('room-paste-check').click(); await wait(120);
+    const sheet = document.querySelector('.sheet');
+    assert(/Room found/.test(sheet.textContent) && /Different — kept/.test(sheet.textContent), 'the review is shown');
+    eq(document.getElementById('room-paste-go').textContent.trim(), 'Nothing ticked', 'what the earlier paste filled is not offered again');
+    const row = Array.prototype.find.call(sheet.querySelectorAll('.row'), function (r) { return /Conferencing platform/.test(r.textContent); });
+    row.querySelector('.toggle').click(); await wait(80);
+    eq(document.getElementById('room-paste-go').textContent.trim(), 'Apply 1 change');
+    document.getElementById('room-paste-go').click(); await wait(120);
+    assert(/Applied/.test(document.querySelector('.sheet').textContent), 'applied');
+    eq(store.get('rooms', x.madrid.id).conferencing_platform, 'Zoom Rooms', 'the value ticked by hand is filled in');
+    EV.ui.sheets.length = 0; EV.redraw(); EV.go('/'); await wait(50);
   });
   test('the production site carries no demo data: no demo records, no seed file, no control that offers them', async function () {
     const page = await (await fetch('../app/index.html', { cache: 'no-store' })).text();

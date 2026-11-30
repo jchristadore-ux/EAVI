@@ -121,6 +121,49 @@ nothing is assigned or inferred to fill them, and archived and superseded record
 Generating a report reads records only. Photographs not yet on the device are downloaded from the workspace and kept
 on the device, as when they are opened in the viewer. Each saved file is recorded in the change history.
 
+## 1d. Pasting a room record from the room directory
+
+The client's room directory has no export. A room's record is copied from its screen, one `Label: value` per line,
+and pasted into **Room Inventory -> Paste from room directory** (several rooms at once, each starting with its `Room:`
+line) or **Paste from directory** on a room (one record, set against that room). Example:
+
+```
+Room: EVR-NY20-MADRID
+Office: New York - 55 East 52nd
+Snapshot: 2026-11-16 (not live)
+Zoom status: Available
+Platform: Lenovo Windows PC
+Camera: Poly Studio E60
+Audio / DSP: Jabra
+Controller(s): Poly TC10
+Room computer serial: MZ024PQ0
+Device IP addresses: Computer : 10.230.152.132; Controller : 10.230.152.138
+Controller serials: Poly TC10: 8L242990456AFP
+Notes: Zoom path: US > NY > NYC > 55 East > 20; Calendar: 5520 Room A
+```
+
+**Check** reads it and shows, before anything is written:
+
+- **the room**: the room ID is compared as floor + name, so `EVR-NY20-MADRID`, `EVR-20-MADRID` and `20-Madrid` are the
+  same room; the *Office* line narrows it to the building whose name holds "55 East 52nd". No room or more than one:
+  choose it from the list. Opened from a room that the record does not name: a warning.
+- **room details**: *Camera configuration*, *Notes* (the directory's room ID, snapshot, system and notes) and, inferred
+  from a Zoom status line, *Conferencing platform = Zoom Rooms*.
+- **devices**: the room computer (platform, serial, IP), each camera, the audio device and each controller (serial
+  and IP paired by name). Each is matched to a device recorded in the room by serial number, then IP address, then
+  manufacturer + model, then the kind of device (category) alone. Several fit: nothing is filled. None fits: *Not in
+  the inventory*. A serial or IP recorded on a device in another room is named.
+- each value: **Fill in** (the inventory is empty — a switch), **Same**, **Different — kept**, **Already set — kept**,
+  **Not filled** (the serial or IP is already recorded on another device).
+- devices of the kinds the directory reports that it does not name (e.g. a second touch panel) are listed for
+  information.
+
+**Apply** writes only what is switched on, and only into empty fields — never over a value. Read values start on;
+inferred ones (the conferencing platform, a match on the kind of device alone) and devices to add start off. A
+filled device value records its source as *Room directory (pasted record)* and an identifier stays *captured, not
+verified*. A device added is **Listed — not yet seen** (section 1a), with the directory's serial and IP. Each paste
+is in the room's change history. The same record pasted again offers nothing. Code: `app/js/roompaste.js`.
+
 ## 2. The asset record
 
 An asset is a row of the existing `devices` table, so the legacy screens keep working on the same records. Its
@@ -250,6 +293,7 @@ merged record is deleted and kept in the history.
 | `app/js/identify.js` | `EV.ai` (service client, answer checks) and `EV.identify` (capture screen, crop, barcode, fingerprint) |
 | `app/js/pages/inventory.js` | Inventory Dashboard |
 | `app/js/pages/rooms.js` | Room Inventory and the room workspace; `EV.assetRow` |
+| `app/js/roompaste.js` | `EV.roomPaste`: reading a pasted room-directory record, finding its room and devices, the review and apply, the paste screen |
 | `app/js/punch.js` | `EV.punch`: punch list records, the room's punch list section, the Punch List page and its export |
 | `app/js/floorreport.js` | `EV.floorReport`: the floor report model (`build`), its body for the preview and the web page, the PDF and the web page renderers |
 | `app/js/pages/floorreport.js` | Floor Reports: the floor list and the report page (preview, Download PDF / web report, Copy link) |

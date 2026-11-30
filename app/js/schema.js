@@ -112,7 +112,7 @@
   /* Where a value in an asset record came from. Network discovery is listed so imported records can say so; this
      application never scans a network. */
   S.FIELD_SOURCES = [['ai', 'AI image recognition'], ['label', 'Read from label photograph'], ['manual', 'Entered manually'], ['existing', 'Existing record'],
-    ['import', 'Imported'], ['network', 'Network discovery']];
+    ['import', 'Imported'], ['network', 'Network discovery'], ['directory', 'Room directory (pasted record)']];
   S.VERIFICATION = [['listed', 'Listed — not yet seen'], ['ai_review', 'AI identified — awaiting review'], ['verified', 'Manually verified'], ['partial', 'Partially verified'],
     ['needs_identification', 'Needs identification'], ['exported', 'Exported']];
   /* devices.presence: '' = seen in the room; listed = known from a list (room details), not yet seen; not_found = listed, looked for, not there */

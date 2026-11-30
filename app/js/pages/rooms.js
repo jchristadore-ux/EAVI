@@ -24,6 +24,7 @@
     return [
       ui.head({ title: 'Room Inventory', sub: 'Choose a floor, then a room, and photograph each device',
         actions: [ui.btn('Import room list', { key: 'i', icon: 'upload', id: 'rooms-import', onclick: function () { EV.roomImport.open(); } }),
+          ui.btn('Paste from room directory', { key: 'd', icon: 'clipboard', id: 'rooms-paste', onclick: function () { EV.roomPaste.open(); } }),
           ui.btn('List equipment from room details', { key: 'l', icon: 'list', id: 'rooms-list-all', onclick: function () { EV.inventoryListAll(); } }),
           ui.btn('Photograph device', { key: 'p', kind: 'primary', icon: 'camera', onclick: function () { ID.startAnywhere(); } })] }),
       buildings.length ? ui.search(st.q, function (v) { st.q = v; }, 'Find a room: number, name or department') : null,
@@ -170,6 +171,7 @@
       ui.head({ back: '/rooms/floor/' + room.floor_id, eyebrow: [b.name, f.number ? 'Floor ' + f.number : ''].filter(Boolean).join(' · '), title: [R.roomLabel(room) || 'Unnamed room', ui.demo(room)],
         sub: [room.department, room.code].filter(Boolean).join(' · '), chips: statusChip(s),
         actions: [ui.btn('Room details', { sm: true, icon: 'edit', key: 'e', onclick: function () { editRoom(room); } }),
+          ui.btn('Paste from directory', { sm: true, icon: 'clipboard', key: 'd', id: 'room-paste', onclick: function () { EV.roomPaste.open({ room: store.get('rooms', room.id) }); } }),
           ui.btn(punchOpen ? 'Punch list · ' + punchOpen : 'Punch list', { sm: true, icon: 'flag', key: 'p', id: 'room-punch-jump', onclick: function () { const el = document.getElementById('room-punch'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } })] }),
       h('section.add-device', null,
         ID.captureButton({ key: 'room-add-' + room.id, lg: true, block: true, label: '+ ADD DEVICE — photograph it', id: 'room-add-device',

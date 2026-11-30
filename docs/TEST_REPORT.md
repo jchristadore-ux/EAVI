@@ -38,6 +38,16 @@ What was tested, how, with what result — and what was not. Date of this run: *
 > `tbl1`, which Excel refuses; fixed). The validator now opens each workbook in its own Excel instance. AI
 > identification was exercised only against a stand-in service: **no real AI provider was called** (§7).
 >
+> **Later run, 30 November 2026 (room directory paste):** 89 tests; **89 pass**, in headless Google Chrome on Linux with
+> the same stand-in build and server scripts as the 25 November run. The four new tests use a real pasted record
+> (Madrid) against a copy of that room's device mix: reading (labels, colons inside values, continuation lines,
+> several rooms), finding the room under a differently written ID and the building from the office line, matching by
+> serial, IP, manufacturer + model and kind, *several* and *missing*, a serial recorded in another room reported and
+> never filled, inferred values unticked, apply filling only ticked empty fields with the source recorded, a listed
+> device added, a second paste offering nothing, read-only refused, and the screen from the room. The phone-layout
+> test now also opens the paste sheet. The review was also run read-only against the live workspace's Madrid room
+> (no record changed). `tools\validate-outputs.ps1` not run (no file output changed).
+>
 > **Later run, 25 November 2026 (floor report):** 85 tests; **85 pass**. This run was made in headless Google Chrome
 > on Linux, not on the Windows machine: `tools\build.ps1` and `tools\serve.ps1` were replaced by equivalent scripts
 > (the service worker they produced from the unchanged code was byte-identical to the committed `app/sw.js`).
