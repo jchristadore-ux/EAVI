@@ -120,6 +120,11 @@
     { k: 'updated_at', label: 'Room record last changed', by: 'updated_by' },
     { k: 'notes', label: 'Room notes', core: true, long: true }
   ];
+  /* recorded, but left out of the report at the owner's request (30 November 2026): they read as noise to its readers */
+  FR.ROOM_HIDDEN = ['name', 'room_type', 'inventory_status', 'inventory_completed_at', 'created_at', 'updated_at', 'notes'];
+  /* the device values the report shows: the rest of the record stays in EAVI */
+  FR.DEVICE_KEY = [['manufacturer', 'Manufacturer'], ['model', 'Model number'], ['serial_number', 'Serial number', true], ['ip_address', 'IP address', true], ['mac_address', 'MAC address', true]];
+  FR.NA = 'N/A';
   FR.ROOM_STRUCTURAL = ['id', 'org_id', 'building_id', 'floor_id', 'deleted_at', 'archived', 'is_demo', 'inventory_completed_by', 'created_by', 'updated_by'];
 
   /* ------------------------------------------------------------------ value formatting */
@@ -210,6 +215,7 @@
     const shown = [], missing = [];
     catalogue('rooms', [['Room', FR.ROOM_FIELDS]], FR.ROOM_STRUCTURAL).forEach(function (g) {
       g[1].forEach(function (f) {
+        if (FR.ROOM_HIDDEN.indexOf(f.k) >= 0) return;
         const fv = fieldValue('rooms', room, f);
         if (fv.recorded || f.core || f.always) shown.push({ k: f.k, label: f.label, value: fv.value, recorded: fv.recorded, mono: !!f.mono && fv.recorded, long: !!f.long });
         else if (!fv.flagOff && !f.event) missing.push(f.label);
@@ -273,19 +279,24 @@
     EV.inv.pending().forEach(function (x) { openIdent[x.id] = x; });
     const prof = EV.auth && EV.auth.profile ? EV.auth.profile() : {};
     const allPunch = [];
+    const superseded = {};
     const roomModels = rooms.map(function (room, idx) {
       const assets = R.roomAssets(room.id);
       const seen = assets.filter(function (d) { return !d.presence; }).sort(deviceOrder);
       const listed = assets.filter(function (d) { return !!d.presence; }).sort(deviceOrder);
       const roomPhotoList = P.forRoom(room.id).filter(function (p) { return !p.device_id && !(p.identification_id && openIdent[p.identification_id]); });
       const current = EV.roomPhoto ? EV.roomPhoto(room.id) : null;
-      const orderedRoomPhotos = (current ? [current] : []).concat(roomPhotoList.filter(function (p) { return !current || p.id !== current.id; }));
+      /* one room overview: the latest; earlier overviews of the room are named in the notes */
+      const overviews = U.sortBy(roomPhotoList.filter(function (p) { return p.category === 'Room overview'; }), function (p) { return p.taken_at || p.created_at || ''; }).reverse();
+      overviews.slice(1).forEach(function (p) { superseded[p.id] = R.roomLabel(room); });
+      const orderedRoomPhotos = (current && !superseded[current.id] ? [current] : []).concat(roomPhotoList.filter(function (p) { return (!current || p.id !== current.id) && !superseded[p.id]; }));
       const devices = seen.map(function (d) {
         const ff = FR.deviceFields(d);
         const a = EV.inv.asset(d);
         return { id: d.id, code: d.code || '', type: R.deviceType(d), title: [d.manufacturer, d.model].filter(Boolean).join(' ') || 'Not identified', manufacturer: d.manufacturer || '',
           model: d.model || '', status: a.status, statusLabel: EV.inv.statusLabel(a.status), fields: ff.fields, missing: ff.missing, photos: keep(devicePhotos(d)),
-          serial: d.serial_number || '', ip: d.ip_address || '', mac: d.mac_address || '', port: d.switch_port || '', demo: !!d.is_demo };
+          serial: d.serial_number || '', ip: d.ip_address || '', mac: d.mac_address || '', port: d.switch_port || '', demo: !!d.is_demo,
+          key: FR.DEVICE_KEY.map(function (x) { const v = String(d[x[0]] || '').trim(); return { k: x[0], label: x[1], value: v || FR.NA, recorded: !!v, mono: !!x[2] && !!v }; }) };
       });
       const listedModels = listed.map(function (d) {
         return { id: d.id, code: d.code || '', type: R.deviceType(d), presence: S.label(S.PRESENCE, d.presence), listedText: d.listed_text || '', manufacturer: d.manufacturer || '', model: d.model || '',
@@ -326,7 +337,7 @@
     const archivedIds = new Set(store.all('devices').filter(function (d) { return d.archived; }).map(function (d) { return d.id; }));
     const otherPhotos = store.by('photos', 'floor_id', floor.id).filter(function (p) { return !shownPhotos.has(p.id) && !(p.device_id && archivedIds.has(p.device_id) && (store.getAny('devices', p.device_id).floor_id === floor.id || roomIds.has(store.getAny('devices', p.device_id).room_id))); }).map(function (p) {
       const d = p.device_id ? store.getAny('devices', p.device_id) : null;
-      const why = d && d.archived ? 'photograph of archived device record ' + d.code : d && d.deleted_at ? 'photograph of deleted device record ' + d.code
+      const why = superseded[p.id] ? 'an earlier room overview of ' + superseded[p.id] + '; the latest one is shown' : d && d.archived ? 'photograph of archived device record ' + d.code : d && d.deleted_at ? 'photograph of deleted device record ' + d.code
         : d ? 'photograph of ' + d.code + ', which is not in a room on this floor' : p.room_id && !roomIds.has(p.room_id) ? 'photograph of a room that is archived or on another floor' : 'not linked to a room or device on this floor';
       return { code: p.code, reason: why };
     });
@@ -360,7 +371,8 @@
     const generatedAt = U.now();
     return {
       floorId: floor.id, floorNumber: floor.number || '', floorLabel: 'Floor ' + (floor.number || '?'), designation: floor.designation || '', building: building ? building.name || '' : '',
-      buildingAddress: building ? building.address || '' : '', title: 'Floor ' + (floor.number || '?') + ' — ' + FR.TITLE, where: where,
+      buildingAddress: building ? building.address || '' : '', floorTitle: FR.floorTitle(floor.number),
+      title: [String(store.kvGet('org_name') || '').trim(), FR.floorTitle(floor.number), FR.TITLE].filter(Boolean).join(' – '), where: where,
       org: String(store.kvGet('org_name') || '').trim(), preparedBy: prof.name || store.actor() || '', generatedAt: generatedAt,
       dataAsOf: sync && sync.enabled && sync.lastSyncAt ? sync.lastSyncAt : '', syncLabel: sync && sync.enabled ? sync.label : 'This device only',
       appVersion: (EV.APP.version || '') + (EV.APP.build ? ' (' + EV.APP.build + ')' : ''),
@@ -373,6 +385,13 @@
 
   /* What the report is asked to show that the application does not record, decided from the data model itself: when a
      field is added later, its note disappears by itself. */
+  /* "20th Floor"; a floor that is not a number keeps its name ("Floor M") */
+  FR.floorTitle = function (n) {
+    n = String(n == null ? '' : n).trim();
+    if (!/^\d+$/.test(n)) return 'Floor ' + (n || '?');
+    const v = parseInt(n, 10), t = v % 100, sfx = t >= 11 && t <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][v % 10] || 'th';
+    return v + sfx + ' Floor';
+  };
   FR.unavailable = function () {
     const pc = S.T.punch_items.colNames, dc = S.T.devices.colNames, phc = S.T.photos.colNames;
     const has = function (cols, names) { return names.some(function (n) { return cols.indexOf(n) >= 0; }); };
@@ -488,22 +507,14 @@
         }))));
     };
     const deviceCard = function (d) {
-      const groups = [];
-      d.fields.forEach(function (f) { let g = groups.find(function (x) { return x.name === f.group; }); if (!g) groups.push(g = { name: f.group, fields: [] }); g.fields.push(f); });
       return H('article', { 'class': 'fr-device', id: (X.idp || '') + 'device-' + d.code },
         H('header.fr-device-head', null,
-          H('div', null, H('div.fr-device-title', null, d.title), H('div.fr-device-sub', null, H('span.fr-mono', null, d.code), ' · ' + d.type)),
-          pill(d.statusLabel, TONE[d.status])),
+          H('div', null, H('div.fr-device-title', null, d.title), H('div.fr-device-sub', null, H('span.fr-mono', null, d.code), ' · ' + d.type))),
         H('div.fr-device-body', null,
           H('div.fr-device-fields', null,
-            groups.map(function (g) {
-              return H('div.fr-fgroup', { key: g.name }, H('div.fr-fgroup-name', null, g.name),
-                H('dl.fr-kv', null, g.fields.map(function (f) {
-                  return H('div', { key: f.k, 'class': f.long ? 'fr-wide' : null }, H('dt', null, f.label),
-                    H('dd', { 'class': U.cx(nr(f), f.mono && 'fr-mono') }, f.value, f.note ? H('span', { 'class': 'fr-note' + (f.verified ? ' fr-note-ok' : '') }, f.note) : null));
-                })));
-            }),
-            notRecordedLine(d.missing)),
+            H('dl.fr-kv', null, d.key.map(function (f) {
+              return H('div', { key: f.k }, H('dt', null, f.label), H('dd', { 'class': U.cx(nr(f), f.mono && 'fr-mono') }, f.value));
+            }))),
           H('div.fr-device-photos', null,
             d.photos.length ? [fig(d.photos[0], 'md'), d.photos.length > 1 ? gallery(d.photos.slice(1), 'sm') : null]
               : H('div.fr-nophoto', null, 'No photograph captured for this device'))));
@@ -511,15 +522,14 @@
     const roomSection = function (r) {
       return H('section', { 'class': 'fr-room', id: (X.idp || '') + r.anchor, key: r.id },
         H('header.fr-room-head', null,
-          H('div', null, H('div.fr-room-kicker', null, 'Room ' + (r.index + 1) + ' of ' + m.rooms.length + ' · ' + m.where), H('h2.fr-room-title', null, r.label), r.type ? H('div.fr-room-sub', null, r.type + (r.code ? ' · ' + r.code : '')) : null),
-          pill('Inventory ' + r.invLabel.toLowerCase(), TONE[r.invStatus])),
+          H('div', null, H('div.fr-room-kicker', null, 'Room ' + (r.index + 1) + ' of ' + m.rooms.length + ' · ' + m.where), H('h2.fr-room-title', null, r.label), r.code ? H('div.fr-room-sub', null, r.code) : null)),
         H('div.fr-stats.fr-stats-5', null,
           stat(r.stats.devices, 'Devices recorded'), stat(r.stats.photos, 'Photographs'), stat(r.stats.ids.slots ? r.stats.ids.pct + '%' : '—', 'Identifier fields completed', null, r.stats.ids.slots ? r.stats.ids.stated + ' of ' + r.stats.ids.slots + ' · ' + r.stats.ids.verified + ' verified' : ''),
           stat(r.stats.punchOpen, 'Punch items open', r.stats.punchOpen ? 'warn' : null), stat(r.stats.punchTotal - r.stats.punchOpen, 'Punch items resolved')),
         H('h3.fr-h3', null, 'Room details'),
         H('dl.fr-kv.fr-kv-2', null, r.fields.map(function (f) {
           return H('div', { key: f.k, 'class': f.long ? 'fr-wide' : null }, H('dt', null, f.label), H('dd', { 'class': U.cx(nr(f), f.mono && 'fr-mono') }, f.value));
-        }), H('div', null, H('dt', null, 'Last device activity'), H('dd', { 'class': r.lastActivity ? null : 'fr-nr' }, r.lastActivity ? dt(r.lastActivity) : NR)),
+        }),
         r.audits.length ? H('div.fr-wide', null, H('dt', null, 'Audit records'), H('dd', null, r.audits.join('\n'))) : null),
         notRecordedLine(r.missing),
         H('h3.fr-h3', null, 'Room photographs', H('span.fr-count', null, String(r.photos.length))),
@@ -527,11 +537,11 @@
         H('h3.fr-h3', null, 'AV device inventory', H('span.fr-count', null, String(r.devices.length))),
         r.devices.length ? [
           H('div.fr-table-wrap', { key: 'inv' }, H('table.fr-table', null,
-            H('thead', null, H('tr', null, ['Asset ID', 'Category', 'Manufacturer / model', 'Serial number', 'IP address', 'MAC address', 'Status'].map(function (c, i) { return H('th', { key: 'h' + i }, c); }))),
+            H('thead', null, H('tr', null, ['Asset ID', 'Category', 'Manufacturer / model', 'Serial number', 'IP address', 'MAC address'].map(function (c, i) { return H('th', { key: 'h' + i }, c); }))),
             H('tbody', null, r.devices.map(function (d) {
               return H('tr', { key: d.id }, H('td.fr-mono', null, X.live ? d.code : H('a', { href: '#device-' + d.code }, d.code)), H('td', null, d.type), H('td', null, d.title),
-                H('td', { 'class': U.cx(!d.serial && 'fr-nr', d.serial && 'fr-mono') }, d.serial || NR), H('td', { 'class': U.cx(!d.ip && 'fr-nr', d.ip && 'fr-mono') }, d.ip || NR),
-                H('td', { 'class': U.cx(!d.mac && 'fr-nr', d.mac && 'fr-mono') }, d.mac || NR), H('td', null, pill(d.statusLabel, TONE[d.status])));
+                H('td', { 'class': U.cx(!d.serial && 'fr-nr', d.serial && 'fr-mono') }, d.serial || FR.NA), H('td', { 'class': U.cx(!d.ip && 'fr-nr', d.ip && 'fr-mono') }, d.ip || FR.NA),
+                H('td', { 'class': U.cx(!d.mac && 'fr-nr', d.mac && 'fr-mono') }, d.mac || FR.NA));
             })))),
           r.devices.map(deviceCard)
         ] : H('p.fr-callout', null, 'No devices are recorded in this room.'),
@@ -551,12 +561,10 @@
     return H('div.fr-doc', null,
       /* cover */
       H('header.fr-cover', null,
-        H('div.fr-brand', null, m.org ? H('span.fr-org', null, m.org.toUpperCase()) : null, H('span', null, 'EAVI · AV ENVIRONMENT INTELLIGENCE')),
         H('span.fr-poc', null, FR.POC.toUpperCase()),
-        H('h1.fr-title', null, m.floorLabel + ' — ', H('span', null, FR.TITLE)),
-        H('div.fr-cover-sub', null, [m.building, m.designation].filter(Boolean).join(' · ') || m.floorLabel),
+        H('h1.fr-title', null, m.title),
         H('dl.fr-meta', null,
-          [['Report generated', dt(m.generatedAt)], ['Prepared by', m.preparedBy || NR], ['Building', m.building || NR], ['Floor', m.floorNumber + (m.designation ? ' — ' + m.designation : '')],
+          [['Report generated', dt(m.generatedAt)], ['Prepared by', m.preparedBy || NR], ['Floor', m.floorNumber + (m.designation ? ' — ' + m.designation : '')],
             ['Rooms audited', String(t.rooms)], ['Data as of', m.dataAsOf ? 'Last synchronised ' + dt(m.dataAsOf) : 'Records on the generating device'], m.org ? ['Organization', m.org] : null]
             .filter(Boolean).map(function (x, i) { return H('div', { key: 'm' + i }, H('dt', null, x[0]), H('dd', null, x[1])); }))),
       m.demo ? H('p.fr-callout.fr-callout-warn', null, 'DEMO DATA — this report contains synthetic records created for evaluation. It does not describe a real environment.') : null,
@@ -574,10 +582,7 @@
             H('table.fr-table.fr-table-mini', null, H('tbody', null, [['Open', t.punch.open], ['Resolved', t.punch.resolved], ['Total', t.punch.total]].map(function (x) { return H('tr', { key: x[0] }, H('td', null, x[0]), H('td.fr-num', null, String(x[1]))); })))),
           H('div', null, H('h3.fr-h3', null, 'Punch list by who resolves it'),
             H('table.fr-table.fr-table-mini', null, H('tbody', null, [['Internal AV support', t.punch.internal], ['AV integrator', t.punch.integrator], ['Not yet assigned', t.punch.unassigned]].map(function (x) { return H('tr', { key: x[0] }, H('td', null, x[0]), H('td.fr-num', null, String(x[1]))); }))))),
-        H('h3.fr-h3', null, 'Information recorded per device'),
-        H('div.fr-table-wrap', null, H('table.fr-table', null,
-          H('thead', null, H('tr', null, H('th', null, 'Field'), H('th.fr-num', null, 'Value recorded'), H('th.fr-num', null, 'Stated not applicable / not accessible'), H('th.fr-num', null, 'Not recorded'), H('th.fr-num', null, 'Devices'))),
-          H('tbody', null, m.fieldUse.map(function (f) { return H('tr', { key: f.label }, H('td', null, f.label + (f.note ? ' (' + f.note + ')' : '')), H('td.fr-num', null, String(f.value)), H('td.fr-num', null, String(f.stated)), H('td.fr-num', null, String(f.none)), H('td.fr-num', null, String(f.of))); }))))),
+      ),
       /* floor summary */
       H('section.fr-section', { id: (X.idp || '') + 'floor' },
         H('h2.fr-h2', null, 'Floor summary'),
@@ -1001,16 +1006,14 @@
       y += 6;
     }
     function deviceBlock(d, r) {
-      const gap = 16, RW = 206, LW = W - RW - gap, KW = 104, VW = LW - KW - 8, fsz = 7.9, flh = 10.2;
+      const gap = 16, RW = 206, LW = W - RW - gap, KW = 104, VW = LW - KW - 8, flh = 12;
       const rows = [];
-      let g0 = null;
-      d.fields.forEach(function (f) {
-        if (f.group !== g0) { rows.push({ g: f.group, h: 15 }); g0 = f.group; }
-        const font = !f.recorded ? 'italic' : f.mono ? 'mono' : 'regular', size = f.mono && f.recorded ? fsz - 0.4 : fsz;
-        const vl = wrap(f.value, font, size, VW), kl = wrap(f.label, 'regular', 7.1, KW), nl = f.note ? wrap(f.note, 'regular', 6.5, VW) : [];
-        rows.push({ f: f, font: font, size: size, vl: vl, kl: kl, nl: nl, h: Math.max(kl.length * 8.8, vl.length * flh + nl.length * 8.2) + 4.5 });
+      d.key.forEach(function (f) {
+        const font = f.mono ? 'mono' : 'regular', size = f.mono ? 9 : 9.4;
+        const vl = wrap(f.value, font, size, VW), kl = wrap(f.label, 'bold', 7.4, KW), nl = [];
+        rows.push({ f: f, font: font, size: size, vl: vl, kl: kl, nl: nl, h: Math.max(kl.length * 9.5, vl.length * flh) + 10 });
       });
-      const miss = d.missing.length ? wrap('Also not recorded: ' + d.missing.join(', ') + '.', 'italic', 6.8, LW) : [];
+      const miss = [];
       const leftH = U.sum(rows, function (x) { return x.h; }) + (miss.length ? miss.length * 8.6 + 8 : 0);
       const MAIN_H = RW * 0.75, SW = (RW - 8) / 2, SH = SW * 0.75;
       const main = d.photos[0], inline = d.photos.slice(1, 7), overflow = d.photos.slice(7);
@@ -1023,11 +1026,9 @@
       man.devices[d.code] = { page: pg(), room: r.id, photoPages: [] };
       man.pages[pg()].devices.push(d.code);
       doc.rect(ML, y, W, HEAD, { fill: C.band }); doc.rect(ML, y, 3, HEAD, { fill: C.accent });
-      const sw = pillWidth(d.statusLabel, 6.6);
-      T(wrap(d.title, 'bold', 11.2, W - sw - 40)[0], ML + 12, y + 15, { font: 'bold', size: 11.2, color: C.navy });
+      T(wrap(d.title, 'bold', 11.2, W - 40)[0], ML + 12, y + 15, { font: 'bold', size: 11.2, color: C.navy });
       T(d.code, ML + 12, y + 28, { font: 'mono', size: 7.6, color: C.ink2 });
       T('·  ' + d.type, ML + 12 + doc.textWidth(d.code, 'mono', 7.6) + 6, y + 28, { size: 7.6, color: C.muted });
-      pill(d.statusLabel, ML + W - 10, y + 11, TONE[d.status], { right: true, size: 6.6 });
       y += HEAD + 10;
       const startPage = pg(), rx = ML + LW + gap;
       let ry = y;
@@ -1047,9 +1048,8 @@
       rows.forEach(function (x, i) {
         const nextH = x.g && rows[i + 1] ? rows[i + 1].h : 0;
         if (y + x.h + nextH > BOTTOM) newPage();
-        if (x.g) { T(x.g.toUpperCase(), ML, y + 10, { font: 'bold', size: 6.5, color: C.accent }); y += x.h; return; }
-        x.kl.forEach(function (l, k) { T(l, ML, y + 8 + k * 8.8, { size: 7.1, color: C.muted }); });
-        x.vl.forEach(function (l, k) { T(l, ML + KW + 8, y + 8 + k * flh, { font: x.font, size: x.size, color: x.f.recorded ? C.ink : C.faint }); });
+        x.kl.forEach(function (l, k) { T(l.toUpperCase(), ML, y + 11 + k * 9.5, { font: 'bold', size: 7.4, color: C.muted }); });
+        x.vl.forEach(function (l, k) { T(l, ML + KW + 8, y + 11 + k * flh, { font: x.font, size: x.size, color: x.f.recorded ? C.ink : C.faint }); });
         x.nl.forEach(function (l, k) { T(l, ML + KW + 8, y + 7.4 + x.vl.length * flh + k * 8.2, { size: 6.5, color: x.f.verified ? TONES.ok.fg : TONES.warn.fg }); });
         y += x.h;
         doc.line(ML, y - 2, ML + LW, y - 2, { color: C.hair, width: 0.4 });
@@ -1098,19 +1098,20 @@
     newPage();
     const band = 338;
     doc.rect(0, 0, PW, band, { fill: C.navy }); doc.rect(0, band, PW, 5, { fill: C.accent });
-    let cy = 62;
-    if (m.org) { T(m.org.toUpperCase(), ML, cy, { font: 'bold', size: 10, color: C.white }); cy += 16; }
-    T('EAVI  ·  AV ENVIRONMENT INTELLIGENCE', ML, cy, { font: 'bold', size: 8.5, color: C.accentSoft }); cy += 22;
+    let cy = 70;
     pill(FR.POC, ML, cy, 'accent', { solid: true, size: 8 }); cy += 70;
-    T(m.floorLabel, ML, cy, { font: 'bold', size: 46, color: C.white }); cy += 38;
-    T(FR.TITLE, ML, cy, { size: 28, color: C.white }); cy += 28;
-    wrap([m.building, m.designation].filter(Boolean).join('  ·  ') || m.floorLabel, 'regular', 12.5, W).forEach(function (l) { T(l, ML, cy, { size: 12.5, color: C.sub }); cy += 16; });
+    /* the title on one line when it fits, otherwise broken at its dashes */
+    {
+      const big = 30, parts = m.title.split(' – ');
+      const lines = doc.textWidth(m.title, 'bold', big) <= W ? [m.title] : parts.map(function (pt, i) { return (i ? '– ' : '') + pt; });
+      lines.forEach(function (l) { wrap(l, 'bold', big, W).forEach(function (ll) { T(ll, ML, cy, { font: 'bold', size: big, color: C.white }); cy += big * 1.2; }); });
+    }
     T('Generated ' + dt(m.generatedAt) + (m.preparedBy ? '  ·  Prepared by ' + m.preparedBy : ''), ML, band - 24, { size: 9, color: C.sub });
     doc.bookmark('Cover', { y: 0 });
     y = band + 28;
-    const meta = [['Building', m.building || NR], ['Floor', m.floorNumber + (m.designation ? ' — ' + m.designation : '')], ['Rooms audited', String(t.rooms)],
+    const meta = [['Floor', m.floorNumber + (m.designation ? ' — ' + m.designation : '')], ['Rooms audited', String(t.rooms)],
       ['Report type', FR.POC + ' — generated from EAVI records'], ['Data as of', m.dataAsOf ? 'Last synchronised ' + dt(m.dataAsOf) : 'Records on the generating device'],
-      ['Application', FR.PRODUCT + ' ' + m.appVersion]].concat(m.buildingAddress ? [['Address', m.buildingAddress]] : []).concat(m.org ? [['Organization', m.org]] : []);
+      ['Application', FR.PRODUCT + ' ' + m.appVersion]].concat(m.org ? [['Organization', m.org]] : []);
     const mh = Math.ceil(meta.length / 2) * 26 + 14, mw = (W - 30) / 2;
     doc.rect(ML, y, W, mh, { fill: C.band, stroke: C.line, lineWidth: 0.5 });
     meta.forEach(function (x, i) {
@@ -1151,13 +1152,6 @@
       });
       y += 4 * 17 + 14;
     }
-    {
-      const fc = [{ l: 'Field', w: 3.2 }, { l: 'Value recorded', w: 1.1, right: true }, { l: 'Stated not applicable / not accessible', w: 1.7, right: true }, { l: 'Not recorded', w: 1.1, right: true }, { l: 'Devices', w: 0.9, right: true }];
-      const fr = m.fieldUse.map(function (f) { return [f.label + (f.note ? ' (' + f.note + ')' : ''), String(f.value), String(f.stated), String(f.none), String(f.of)]; });
-      /* a short table stays whole, with its heading, rather than being split over two pages */
-      h3('Information recorded per device', null, Math.min(tableHeight(fc, fr, { size: 7.6 }), (BOTTOM - TOP) * 0.6));
-      table(fc, fr, { size: 7.6 });
-    }
     /* ---- floor summary */
     section = 'Floor summary'; newPage(); doc.bookmark('Floor summary', { y: y });
     h1('Floor summary');
@@ -1183,30 +1177,28 @@
       doc.bookmark(r.label, { parent: roomsMark, y: y });
       man.rooms[r.id] = { page: pg() }; man.pages[pg()].rooms.push(r.label);
       const tl = wrap(r.label, 'bold', 20, W - 170);
-      const sub = [r.type, r.code].filter(Boolean).join('  ·  ');
+      const sub = r.code;
       const bh = 32 + tl.length * 23 + (sub ? 14 : 0);
       doc.rect(ML, y, W, bh, { fill: C.navy }); doc.rect(ML, y + bh, W, 3, { fill: C.accent });
       T(('Room ' + (r.index + 1) + ' of ' + m.rooms.length + '  ·  ' + m.where).toUpperCase(), ML + 16, y + 17, { font: 'bold', size: 6.8, color: C.accentSoft });
       tl.forEach(function (l, i) { T(l, ML + 16, y + 40 + i * 23, { font: 'bold', size: 20, color: C.white }); });
       if (sub) T(sub, ML + 16, y + 40 + (tl.length - 1) * 23 + 15, { size: 8.5, color: C.sub });
-      pill('Inventory ' + r.invLabel, ML + W - 14, y + 12, TONE[r.invStatus], { right: true, solid: true, size: 6.8 });
       y += bh + 15;
       tiles([{ v: r.stats.devices, l: 'Devices recorded', s: r.listed.length ? r.listed.length + ' listed, not yet seen' : r.stats.withPhoto + ' photographed' }, { v: r.stats.photos, l: 'Photographs', s: r.stats.roomPhotos + ' of the room' },
         { v: r.stats.ids.slots ? r.stats.ids.pct + '%' : '—', l: 'Identifier fields completed', s: r.stats.ids.slots ? r.stats.ids.stated + ' of ' + r.stats.ids.slots + ' · ' + r.stats.ids.verified + ' verified' : '' },
         { v: r.stats.punchOpen, l: 'Punch items open', tone: r.stats.punchOpen ? 'warn' : null }, { v: r.punch.length - r.stats.punchOpen, l: 'Punch items resolved', tone: r.punch.length - r.stats.punchOpen ? 'ok' : null }], 5);
       h3('Room details');
-      facts(r.fields.concat([{ k: '_last', label: 'Last device activity', value: r.lastActivity ? dt(r.lastActivity) : NR, recorded: !!r.lastActivity }])
-        .concat(r.audits.length ? [{ k: '_audits', label: 'Audit records', value: r.audits.join('\n'), recorded: true, long: true }] : []));
+      facts(r.fields.concat(r.audits.length ? [{ k: '_audits', label: 'Audit records', value: r.audits.join('\n'), recorded: true, long: true }] : []));
       alsoNot(r.missing);
-      h3('Room photographs', String(r.photos.length), r.photos.length ? 190 : 40);
+      h3('Room photographs', String(r.photos.length), r.photos.length ? (W - 10) / (r.photos.length > 4 ? 3 : 2) * 0.75 + 40 : 40);
       if (r.photos.length) gallery(r.photos, r.photos.length > 4 ? 3 : 2);
       else callout('No photographs of the room itself were captured.');
       h3('AV device inventory', U.plural(r.devices.length, 'device'), 60);
       if (r.devices.length) {
-        table([{ l: 'Asset ID', w: 1.35, mono: true }, { l: 'Category', w: 1.5 }, { l: 'Manufacturer / model', w: 2.2 }, { l: 'Serial number', w: 1.55, mono: true }, { l: 'IP address', w: 1.25, mono: true },
-          { l: 'MAC address', w: 1.6, mono: true }, { l: 'Status', w: 1.45 }],
+        table([{ l: 'Asset ID', w: 1.35, mono: true }, { l: 'Category', w: 1.55 }, { l: 'Manufacturer / model', w: 2.3 }, { l: 'Serial number', w: 1.7, mono: true }, { l: 'IP address', w: 1.3, mono: true },
+          { l: 'MAC address', w: 1.85, mono: true }],
           r.devices.map(function (d) {
-            return [d.code, d.type, d.title, d.serial || { t: NR, nr: true }, d.ip || { t: NR, nr: true }, d.mac || { t: NR, nr: true }, { t: d.statusLabel, tone: TONE[d.status] }];
+            return [d.code, d.type, d.title, d.serial || { t: FR.NA, nr: true }, d.ip || { t: FR.NA, nr: true }, d.mac || { t: FR.NA, nr: true }];
           }), { size: 7.4 });
         r.devices.forEach(function (d) { deviceBlock(d, r); });
       } else callout('No devices are recorded in this room.');

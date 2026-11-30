@@ -2668,7 +2668,8 @@
     const x = await reportFloor();
     const m = FRP.build(x.f.id);
     eq(m.rooms.map(function (r) { return r.number; }), ['R-2', 'R-10', 'R-30'], 'every room of the floor, in natural order');
-    eq([m.title, m.building, m.floorLabel], ['Floor 20 — AV Environment Audit', 'Report Test Tower', 'Floor 20']);
+    eq([m.title, m.building, m.floorLabel], [(store.kvGet('org_name') ? store.kvGet('org_name') + ' – ' : '') + '20th Floor – AV Environment Audit', 'Report Test Tower', 'Floor 20']);
+    eq([FRP.floorTitle('1'), FRP.floorTitle('2'), FRP.floorTitle('3'), FRP.floorTitle('11'), FRP.floorTitle('22'), FRP.floorTitle('M')], ['1st Floor', '2nd Floor', '3rd Floor', '11th Floor', '22nd Floor', 'Floor M']);
     const rA = m.rooms[0], rB = m.rooms[1], rC = m.rooms[2];
     eq(rA.devices.map(function (d) { return d.code; }).sort(), [x.cam.code, x.disp.code].sort(), 'the room\'s devices, and not the archived one');
     eq([rB.devices.length, rB.listed.map(function (d) { return d.code; }), rB.pending.length, rC.devices.length, rC.punch.length], [1, [x.listed.code], 1, 0, 0]);
@@ -2708,8 +2709,10 @@
       if (!z.recorded || z.derived || /_at$|_id$|^presence$|^field_sources$|^category$/.test(z.k)) return;
       assert(String(z.value).indexOf(String(store.get('devices', cam.id)[z.k]).trim()) === 0, z.label + ' shows the stored value, not another: ' + z.value);
     });
-    eq(rA.fields.find(function (z) { return z.k === 'name'; }).value, FRP.NOT_RECORDED, 'a room without a name says so');
-    eq(rA.fields.find(function (z) { return z.k === 'notes'; }).value, 'Rack behind the credenza');
+    eq(rA.fields.filter(function (z) { return FRP.ROOM_HIDDEN.indexOf(z.k) >= 0; }).length, 0, 'room name, type, inventory status and dates and notes are left out of the report');
+    assert(rA.missing.indexOf('Room name') < 0 && rA.missing.indexOf('Room notes') < 0, 'and are not listed as missing');
+    eq(cam.key.map(function (z) { return z.label + ': ' + z.value; }), ['Manufacturer: Sony', 'Model number: SRG-X400', 'Serial number: SN-REP-1', 'IP address: 192.0.2.50', 'MAC address: 00:00:5E:00:53:50'], 'a device shows its key values');
+    eq(rA.devices.find(function (d) { return d.code === x.disp.code; }).key.map(function (z) { return z.value; }).slice(2), ['N/A', 'N/A', 'N/A'], 'and N/A where there is none');
     /* every column of a device record is shown or deliberately structural; a column added later appears by itself */
     const known = {};
     FRP.deviceCatalogue().forEach(function (g) { g[1].forEach(function (z) { known[z.k] = 1; if (z.status) known[z.status] = 1; if (z.by) known[z.by] = 1; }); });
@@ -2757,7 +2760,7 @@
     assert(txt.indexOf('(Image file not available)') >= 0 && txt.indexOf('(' + x.pLost.code + ')') >= 0, 'and named where it would have been');
     eq((txt.match(/\/Subtype \/Image/g) || []).length, FRP.photoIds(m).length - 1, 'every other photograph is embedded once, nothing stands in for the missing one');
     assert(txt.indexOf('(' + FRP.NO_PUNCH + ')') >= 0, 'a room without punch items says so');
-    [x.cam.code, x.disp.code, x.bar.code, 'Not recorded', 'PROOF OF CONCEPT'].forEach(function (sv) { assert(txt.indexOf('(' + sv) >= 0, 'the PDF shows ' + sv); });
+    [x.cam.code, x.disp.code, x.bar.code, 'N/A', 'PROOF OF CONCEPT'].forEach(function (sv) { assert(txt.indexOf('(' + sv) >= 0, 'the PDF shows ' + sv); });
     assert(/\/Outlines \d+ 0 R \/PageMode \/UseOutlines/.test(txt) && /<< \/Type \/Outlines \/First \d+ 0 R \/Last \d+ 0 R \/Count \d+ >>/.test(txt), 'bookmarks');
     eq((txt.match(/<< \/Title <FEFF[0-9A-F]*> \/Parent/g) || []).length, 4 + 1 + m.rooms.length + 1, 'one bookmark per section and per room');
   });
@@ -2797,7 +2800,7 @@
     document.getElementById('floor-report').click(); await wait(150);
     eq(EV.router.parts.slice(0, 2), ['floor-report', x.f.id], 'the floor page leads to its report');
     const page = document.querySelector('.page');
-    assert(/Floor 20 — AV Environment Audit/.test(page.textContent) && /Proof of Concept/i.test(page.textContent), 'titled and marked as a proof of concept');
+    assert(/20th Floor – AV Environment Audit/.test(page.textContent) && /Proof of Concept/i.test(page.textContent), 'titled and marked as a proof of concept');
     eq(page.querySelectorAll('.fr-room').length, 3, 'every room is in the preview');
     assert(!page.querySelector('.fr-paper input, .fr-paper textarea, .fr-paper select'), 'the preview edits nothing');
     assert(page.querySelectorAll('.fr-paper .fr-imgbtn img').length >= 4, 'photographs are shown');
@@ -2815,7 +2818,7 @@
       assert(/Floor_20_AV_Environment_Audit_Report_Test_Tower_\d{4}-\d\d-\d\d\.pdf$/.test(got[0][0]) && got[0][1] === 'application/pdf' && /_web\.html$/.test(got[1][0]), 'file names: ' + got.map(function (g) { return g[0]; }).join(', '));
     } finally { EV.saveFile = realSave; }
     eq(JSON.stringify(['rooms', 'devices', 'photos', 'punch_items'].map(function (tb) { return store.all(tb).map(function (r) { return r.id + r.updated_at; }); })), before, 'no record was changed');
-    assert(store.all('activity_log').filter(function (l) { return l.action === 'exported' && /Floor 20 — AV Environment Audit/.test(l.summary); }).length >= 2, 'each export is in the change history');
+    assert(store.all('activity_log').filter(function (l) { return l.action === 'exported' && /20th Floor – AV Environment Audit/.test(l.summary); }).length >= 2, 'each export is in the change history');
     /* a read-only account sees and saves the report too */
     store.readOnly = true;
     try { EV.go('/floor-report/' + x.f.id); await wait(120); assert(document.querySelectorAll('.fr-room').length === 3 && !document.getElementById('fr-pdf').disabled, 'read-only accounts can open and save it'); }

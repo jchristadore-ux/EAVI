@@ -95,6 +95,15 @@ navigation lists every floor; **Floor report** in a floor's header (Room Invento
   (not on the device and not reachable in the workspace) is shown as *Image file not available* with its ID and listed
   in the report notes; no other picture takes its place.
 
+**Trimmed 30 November 2026 (owner's request).** The cover reads *<organization> – <nth> Floor – AV Environment
+Audit* (organization from Settings → Organization name; left out when empty), without the product line or the address.
+The per-device field table is gone from the overview. A room's section leaves out the room name, type, inventory status
+and dates, notes and last device activity, and shows one room overview photograph (the latest; earlier overviews are
+named in the report notes). The device table has no status column and shows *N/A* for a missing serial number, IP or
+MAC address. Each device profile shows only manufacturer, model number, serial number, IP address and MAC address
+(*N/A* when empty) beside its photographs. The model still carries every field (tests check it); the renderers show
+the subset.
+
 What is in it, room by room: the room's recorded details (every room column; empty core ones as *Not recorded*, the
 other empty ones named in one *Also not recorded* line), last device activity and any legacy audit records; all its
 photographs; a device table and one profile per device with **every column of the device record** — grouped as
