@@ -177,9 +177,10 @@
   };
 
   /* The largest JPEG of a photograph that fits a byte budget: decoded once, then encoded at quality q with the long edge
-     cut until the file fits (never above maxEdge, never below minEdge; at minEdge the quality drops to 0.7). Returns
+     cut until the file fits (never above maxEdge, never below minEdge; at minEdge the quality drops to 0.7). hint, when
+     given, carries the last photograph's bytes per pixel so the first try starts near the right size. Returns
      { bytes, width, height, edge } or null when the image cannot be read. */
-  P.jpegFit = async function (photo, budget, maxEdge, q, minEdge) {
+  P.jpegFit = async function (photo, budget, maxEdge, q, minEdge, hint) {
     const blob = await P.getBlob(photo, false);
     if (!blob) return null;
     try {
@@ -194,13 +195,22 @@
           const out = await canvasBlob(flat, 'image/jpeg', qq);
           return { bytes: new Uint8Array(await readBuffer(out)), width: flat.width, height: flat.height, edge: edge };
         }
-        let edge = Math.min(maxEdge, full), r = await enc(edge, q);
+        const top = Math.min(maxEdge, full);
+        /* hint (optional, shared across calls): bytes per pixel of the last photograph, to start near the right size */
+        const guess = hint && hint.bpp ? Math.floor(Math.sqrt(budget / hint.bpp * 0.95 * (Math.max(li.img.width, li.img.height) / Math.min(li.img.width, li.img.height) || 1))) : top;
+        let edge = Math.max(min, Math.min(top, guess)), r = await enc(edge, q);
+        if (r.bytes.length < budget * 0.7 && edge < top) {
+          /* well under its share: try the size the share allows (or the full size) */
+          const up = Math.min(top, Math.floor(edge * Math.sqrt(budget / r.bytes.length) * 0.95));
+          if (up > edge) { const r2 = await enc(up, q); if (r2.bytes.length <= budget) { r = r2; edge = up; } }
+        }
         for (let i = 0; i < 6 && r.bytes.length > budget && edge > min; i++) {
           /* file size follows the pixel area: aim just under the budget */
           edge = Math.max(min, Math.floor(edge * Math.min(0.92, Math.sqrt(budget / r.bytes.length) * 0.97)));
           r = await enc(edge, q);
         }
         if (r.bytes.length > budget) r = await enc(min, 0.7);
+        if (hint) hint.bpp = r.bytes.length / (r.width * r.height);
         return r;
       } finally { URL.revokeObjectURL(li.url); }
     } catch (e) { return null; }

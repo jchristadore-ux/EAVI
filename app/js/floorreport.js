@@ -18,7 +18,7 @@
   /* image renditions: the long edge in pixels and the JPEG quality. Standard keeps a whole floor small enough to e-mail;
      high keeps more detail for zooming in. Originals are never changed. */
   FR.QUALITY = { standard: { edge: 1280, q: 0.8, label: 'Standard (smaller file)' }, high: { edge: 2048, q: 0.86, label: 'High (larger file)' },
-    email: { edge: 2048, q: 0.85, label: 'Fits an e-mail' } };
+    email: { edge: 2048, q: 0.78, label: 'Fits an e-mail' } };
   /* the audit PDF is sent by e-mail: 14 MB stays under the usual 20 MB message limit once the attachment is encoded
      (about a third larger). Pages, text and fonts are allowed 0.6 MB; no photograph is cut below 40 KB. */
   FR.EMAIL_BYTES = 14 * 1024 * 1024; FR.EMAIL_OVERHEAD = 600 * 1024; FR.EMAIL_MIN_SHARE = 40 * 1024;
@@ -452,6 +452,7 @@
     const qq = FR.QUALITY[quality] || FR.QUALITY.high;
     const ids = FR.photoIds(m), images = new Map(), missing = [];
     let next = 0, done = 0, used = 0, held = 0;
+    const hint = {};
     /* 'email': the whole PDF stays under FR.EMAIL_BYTES. Each photograph gets an even share of what is left, so a
        photograph that needs less leaves more for the ones after it; within its share it keeps the largest size. */
     const email = quality === 'email', pool = FR.EMAIL_BYTES - FR.EMAIL_OVERHEAD;
@@ -466,7 +467,7 @@
             /* photographs being encoded in the other workers hold their share until they finish */
             const share = Math.max(FR.EMAIL_MIN_SHARE, Math.floor((pool - used - held) / Math.max(1, ids.length - next + 1)));
             held += share;
-            try { j = await P.jpegFit(ph, share, qq.edge, qq.q, 800); } finally { held -= share; }
+            try { j = await P.jpegFit(ph, share, qq.edge, qq.q, 800, hint); } finally { held -= share; }
           } else j = await P.jpegFor(ph, qq.edge, qq.q);
         } catch (e) { j = null; }
         if (j) { images.set(id, j); used += j.bytes.length; } else missing.push({ id: id, code: ph ? ph.code : '' });
