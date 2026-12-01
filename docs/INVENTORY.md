@@ -83,15 +83,15 @@ navigation lists every floor; **Floor report** in a floor's header (Room Invento
 - **Preview** (`/floor-report/<floor id>`): read-only; nothing on the page changes a record. Photographs show as
   thumbnails and open full size in the photograph viewer. **Copy link** copies the page's address: it opens for people
   signed in to the same workspace (row-level security decides what they see) and shows the records as they are then.
-- **Download PDF**: Letter, portrait. Cover (marked *Proof of Concept*), executive overview, floor summary with each
+- **Download audit PDF**: Letter, portrait. Cover (marked *Proof of Concept*), floor summary with each
   room's page number, one section per room starting on a new page, the consolidated punch list; page
   numbers, report title and section in the header, a confidentiality line in the footer; bookmarks for every section
   and room. A device profile (every field beside its photographs) is kept on one page whenever it fits on one.
-- **Download web report**: one HTML file with its styles, script and every photograph inside it. Its own
-  Content-Security-Policy lets it load nothing and connect nowhere; it needs no sign-in. Room menu (sidebar on a
-  desktop, *Go to…* on a phone), every picture opens full size (arrow keys and Esc work), prints one room per page.
-- **Photograph quality** for both files: *Standard* (long edge 1,280 px, JPEG 0.80) keeps a floor small enough to send;
-  *High* (2,048 px, 0.86) keeps more detail. Originals are never changed. A photograph whose image file cannot be loaded
+- **Download punch list PDF**: the floor's punch list on its own. Cover (*<organization> – <nth> Floor – Punch List*,
+  item totals), a summary by room (open, resolved, AV integrator, internal AV support, not yet assigned, total, with
+  the floor total), then every open item and every resolved item. No photographs.
+- **Photograph quality**: always the best rendition (long edge 2,048 px, JPEG 0.86); there is no choice to make.
+  Originals are never changed. A photograph whose image file cannot be loaded
   (not on the device and not reachable in the workspace) is shown as *Image file not available* with its ID; no other picture takes its place.
 
 **Trimmed 30 November 2026 (owner's request).** The cover reads *<organization> – <nth> Floor – AV Environment
@@ -117,6 +117,11 @@ currently recorded for this room.*
 model still works out what is not shown (archived rooms, archived device records and their photographs, earlier room
 overviews, other photographs not linked to a room or device shown) and the fields the data model does not have;
 nothing is assigned or inferred to fill them, and archived and superseded records stay out of the report.
+
+**Changed 1 December 2026 (owner's request).** No executive overview: the audit goes from the cover to the floor
+summary. The floor summary has no room name column. The page offers two downloads, the audit PDF and the punch list
+PDF; the web report download and the photograph quality choice are gone (`FR.html` is kept and still tested, but
+nothing in the application calls it).
 
 Generating a report reads records only. Photographs not yet on the device are downloaded from the workspace and kept
 on the device, as when they are opened in the viewer. Each saved file is recorded in the change history.
@@ -296,7 +301,7 @@ merged record is deleted and kept in the history.
 | `app/js/roompaste.js` | `EV.roomPaste`: reading a pasted room-directory record, finding its room and devices, the review and apply, the paste screen |
 | `app/js/punch.js` | `EV.punch`: punch list records, the room's punch list section, the Punch List page and its export |
 | `app/js/floorreport.js` | `EV.floorReport`: the floor report model (`build`), its body for the preview and the web page, the PDF and the web page renderers |
-| `app/js/pages/floorreport.js` | Floor Reports: the floor list and the report page (preview, Download PDF / web report, Copy link) |
+| `app/js/pages/floorreport.js` | Floor Reports: the floor list and the report page (preview, Download audit PDF / punch list PDF, Copy link) |
 | `app/js/pages/assets.js` | Asset Registry, the asset record, Compare and merge, Identify Devices |
 | `app/js/pages/integration.js` | `EV.assetExport`: mappings, validation, CSV / Excel / JSON, export history |
 | `supabase/functions/identify-device/` | Server-side AI identification (not yet run) |

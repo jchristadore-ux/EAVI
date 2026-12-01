@@ -38,6 +38,11 @@ What was tested, how, with what result — and what was not. Date of this run: *
 > `tbl1`, which Excel refuses; fixed). The validator now opens each workbook in its own Excel instance. AI
 > identification was exercised only against a stand-in service: **no real AI provider was called** (§7).
 >
+> **Later run, 1 December 2026 (floor report changes):** 90 tests; **90 pass**, in headless Google Chrome on Linux. New
+> test: the punch list PDF (valid structure, titled and named as the punch list, no photographs, every item placed, a
+> summary by room with the floor total, no room sections or floor summary). The audit PDF test now also checks there
+> is no executive overview and no room name column.
+>
 > **Later run, 30 November 2026 (room directory paste):** 89 tests; **89 pass**, in headless Google Chrome on Linux with
 > the same stand-in build and server scripts as the 25 November run. The four new tests use a real pasted record
 > (Madrid) against a copy of that room's device mix: reading (labels, colons inside values, continuation lines,
@@ -239,7 +244,7 @@ text. They do not show that the SQL runs, or that Supabase behaves as the mocks 
 | 82 | floor report model | Every room of the floor in natural order, its devices (not archived ones), listed items, captures awaiting review and punch items; each device's own photographs only, main first; every photograph on the floor shown or named in the notes; values exactly as stored with their status, empty core fields *Not recorded*, other empty fields named; every device column covered, and a column added at run time shown under *Other recorded fields*; fields the model lacks listed; building the model writes nothing |
 | 83 | floor report PDF | Valid structure (xref checked), one room per page in order, each device's photographs on the page of its profile, every photograph and punch item placed, the photograph without a file named and not replaced, the empty room's punch list sentence, bookmarks for each section and room |
 | 84 | floor report web page | One file; policy allows nothing from outside; no outside address; every photograph embedded; rooms, devices and punch items present; markup typed into a punch item stays text; one script; the viewer opens and closes; fits 390 px |
-| 85 | floor reports in the application | The floor page leads to the report; the preview shows every room and photographs and has no field to edit; the floor list offers the floor; PDF and web report are handed to the save function with the expected names; the exports are logged; no room, device, photograph or punch record changed; a read-only account can open and save it |
+| 85 | floor reports in the application | The floor page leads to the report; the preview shows every room and photographs and has no field to edit, no executive overview, no room name column and no photograph quality choice; the floor list offers the floor; the audit PDF and the punch list PDF (no web report button) are handed to the save function with the expected names; the exports are logged; no room, device, photograph or punch record changed; a read-only account can open and save it |
 
 ## 5. Manual checks (11–12 November 2026)
 

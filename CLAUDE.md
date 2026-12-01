@@ -151,6 +151,13 @@ powershell -ExecutionPolicy Bypass -File tools\validate-outputs.ps1   # check th
   camera matched, two Jabras fit (nothing filled), Poly TC10 8L242990456AFP / .138 not recorded in the room.
 - 89 tests pass (`docs/TEST_REPORT.md`), run in headless Chrome on Linux.
 
+## Floor report changes (1 December 2026)
+
+- Owner's request: no executive overview, no room name column in the floor summary, photographs always at the best
+  quality (no choice), no web report download. New **punch list PDF** (`FR.download(m, 'punch')`, `FR.pdf(m, {
+  punchOnly: true })`): cover, summary by room, every item, no photographs. `FR.html` stays (tested, not offered).
+- 90 tests pass (`docs/TEST_REPORT.md`), run in headless Chrome on Linux.
+
 ## Open items, in priority order
 
 1. Hosting is decided (owner, 12 November 2026): a **public** GitHub Pages site is acceptable for the application

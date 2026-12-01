@@ -11,6 +11,7 @@
   const FR = (EV.floorReport = {});
   const NR = (FR.NOT_RECORDED = 'Not recorded');
   FR.TITLE = 'AV Environment Audit';
+  FR.PUNCH_TITLE = 'Punch List';
   FR.PRODUCT = 'AV Environment Intelligence (EAVI)';
   FR.POC = 'Proof of Concept';
   FR.NO_PUNCH = 'No punchlist items currently recorded for this room.';
@@ -379,7 +380,9 @@
       rooms: roomModels, punch: punchAll, floorPhotos: floorPhotos, totals: totals, fieldUse: fieldUse,
       excluded: { archivedRooms: archivedRooms.map(function (r) { return R.roomLabel(r); }), archivedDevices: archivedDevices, otherPhotos: otherPhotos },
       unavailable: FR.unavailable(), demo: roomModels.some(function (r) { return r.demo; }) || seenAll.some(function (d) { return d.demo; }),
-      filename: U.fileSafe([store.orgCode() || 'AVEI', 'Floor', floor.number, 'AV_Environment_Audit', building ? building.name : '', U.localDate(generatedAt)].filter(Boolean).join('_'))
+      punchTitle: [String(store.kvGet('org_name') || '').trim(), FR.floorTitle(floor.number), FR.PUNCH_TITLE].filter(Boolean).join(' – '),
+      filename: U.fileSafe([store.orgCode() || 'AVEI', 'Floor', floor.number, 'AV_Environment_Audit', building ? building.name : '', U.localDate(generatedAt)].filter(Boolean).join('_')),
+      punchFilename: U.fileSafe([store.orgCode() || 'AVEI', 'Floor', floor.number, 'Punch_List', building ? building.name : '', U.localDate(generatedAt)].filter(Boolean).join('_'))
     };
   };
 
@@ -442,7 +445,7 @@
   /* JPEG renditions of every photograph in the report (fetched from the workspace when not on this device). Returns
      { images: Map(id → {bytes, width, height}), missing: [{ code, id }] }. Three at a time; onProgress(done, total). */
   FR.loadImages = async function (m, quality, onProgress) {
-    const qq = FR.QUALITY[quality] || FR.QUALITY.standard;
+    const qq = FR.QUALITY[quality] || FR.QUALITY.high;
     const ids = FR.photoIds(m), images = new Map(), missing = [];
     let next = 0, done = 0;
     async function worker() {
@@ -568,29 +571,14 @@
             ['Rooms audited', String(t.rooms)], ['Data as of', m.dataAsOf ? 'Last synchronised ' + dt(m.dataAsOf) : 'Records on the generating device'], m.org ? ['Organization', m.org] : null]
             .filter(Boolean).map(function (x, i) { return H('div', { key: 'm' + i }, H('dt', null, x[0]), H('dd', null, x[1])); }))),
       m.demo ? H('p.fr-callout.fr-callout-warn', null, 'DEMO DATA — this report contains synthetic records created for evaluation. It does not describe a real environment.') : null,
-      /* executive overview */
-      H('section.fr-section', { id: (X.idp || '') + 'overview' },
-        H('h2.fr-h2', null, 'Executive overview'),
-        H('p.fr-lead', null, FR.WHAT),
-        H('div.fr-stats', null,
-          stat(t.rooms, 'Rooms audited', null, t.roomsByStatus.complete + ' marked complete'), stat(t.devices, 'AV devices identified', null, t.listed ? t.listed + ' more listed, not yet seen' : ''),
-          stat(t.photos.total, 'Photographs captured'), stat(t.punch.total, 'Punch list items', t.punch.open ? 'warn' : null, t.punch.open + ' open · ' + t.punch.resolved + ' resolved')),
-        H('h3.fr-h3', null, 'Condition and completeness of the collected information'),
-        H('ul.fr-ul', null, FR.summary(m).map(function (s, i) { return H('li', { key: 'f' + i }, s); })),
-        H('div.fr-two', null,
-          H('div', null, H('h3.fr-h3', null, 'Punch list by status'),
-            H('table.fr-table.fr-table-mini', null, H('tbody', null, [['Open', t.punch.open], ['Resolved', t.punch.resolved], ['Total', t.punch.total]].map(function (x) { return H('tr', { key: x[0] }, H('td', null, x[0]), H('td.fr-num', null, String(x[1]))); })))),
-          H('div', null, H('h3.fr-h3', null, 'Punch list by who resolves it'),
-            H('table.fr-table.fr-table-mini', null, H('tbody', null, [['Internal AV support', t.punch.internal], ['AV integrator', t.punch.integrator], ['Not yet assigned', t.punch.unassigned]].map(function (x) { return H('tr', { key: x[0] }, H('td', null, x[0]), H('td.fr-num', null, String(x[1]))); }))))),
-      ),
       /* floor summary */
       H('section.fr-section', { id: (X.idp || '') + 'floor' },
         H('h2.fr-h2', null, 'Floor summary'),
         H('div.fr-table-wrap', null, H('table.fr-table', null,
-          H('thead', null, H('tr', null, ['Room', 'Room name', 'Type', 'Inventory', 'Devices', 'Photos', 'Identifier fields completed', 'Punch items'].map(function (c, i) { return H('th', { key: 'h' + i }, c); }))),
+          H('thead', null, H('tr', null, ['Room', 'Type', 'Inventory', 'Devices', 'Photos', 'Identifier fields completed', 'Punch items'].map(function (c, i) { return H('th', { key: 'h' + i }, c); }))),
           H('tbody', null, m.rooms.map(function (r) {
             return H('tr', { key: r.id },
-              H('td', null, H('a', X.roomLink(r), r.number || r.label)), H('td', { 'class': r.name ? null : 'fr-nr' }, r.name || NR), H('td', null, r.type || NR), H('td', null, pill(r.invLabel, TONE[r.invStatus])),
+              H('td', null, H('a', X.roomLink(r), r.number || r.label)), H('td', null, r.type || NR), H('td', null, pill(r.invLabel, TONE[r.invStatus])),
               H('td.fr-num', null, String(r.devices.length) + (r.listed.length ? ' + ' + r.listed.length + ' listed' : '')), H('td.fr-num', null, String(r.stats.photos)),
               H('td.fr-num', null, r.stats.ids.slots ? r.stats.ids.stated + ' / ' + r.stats.ids.slots + ' (' + r.stats.ids.pct + '%)' : '—'),
               H('td.fr-num', null, r.punch.length ? r.stats.punchOpen + ' open / ' + r.punch.length : '0'));
@@ -745,7 +733,7 @@
      load nothing and connect nowhere. Returns { blob, missing, images }. */
   FR.html = async function (m, o) {
     o = o || {};
-    const loaded = o.loaded || await FR.loadImages(m, o.quality || 'standard', o.onProgress);
+    const loaded = o.loaded || await FR.loadImages(m, o.quality || 'high', o.onProgress);
     const uri = new Map();
     loaded.images.forEach(function (j, id) { uri.set(id, 'data:image/jpeg;base64,' + b64(j.bytes)); });
     const X = {
@@ -759,12 +747,12 @@
     };
     const body = FR.body(m, hs, X).s;
     const nav = hs('nav.side', null, hs('h4', null, 'Report'),
-      [['overview', 'Executive overview'], ['floor', 'Floor summary']].map(function (x) { return hs('a', { href: '#' + x[0] }, x[1]); }),
+      [['floor', 'Floor summary']].map(function (x) { return hs('a', { href: '#' + x[0] }, x[1]); }),
       hs('h4', null, 'Rooms'),
       m.rooms.map(function (r) { return hs('a', { href: '#' + r.anchor }, r.label, hs('small', null, U.plural(r.devices.length, 'device') + ' · ' + (r.punch.length ? r.stats.punchOpen + ' open punch' : 'no punch items'))); }),
       hs('h4', null, 'Floor'), hs('a', { href: '#punchlist' }, 'Consolidated punch list')).s;
     const jump = hs('select', { id: 'jump', 'aria-label': 'Go to' }, hs('option', { value: '' }, 'Go to…'),
-      [['overview', 'Executive overview'], ['floor', 'Floor summary']].map(function (x) { return hs('option', { value: x[0] }, x[1]); }),
+      [['floor', 'Floor summary']].map(function (x) { return hs('option', { value: x[0] }, x[1]); }),
       m.rooms.map(function (r) { return hs('option', { value: r.anchor }, r.label); }), hs('option', { value: 'punchlist' }, 'Consolidated punch list')).s;
     const doc = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
       '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">\n' +
@@ -787,9 +775,11 @@
     violet: { fg: [91, 79, 214], bg: [239, 237, 255] }, muted: { fg: [75, 85, 99], bg: [238, 241, 245] }, accent: { fg: [47, 111, 235], bg: [234, 241, 254] } };
   FR.pdf = async function (m, o) {
     o = o || {};
-    const loaded = o.loaded || await FR.loadImages(m, o.quality || 'standard', o.onProgress);
+    /* punchOnly: the punch list report: cover, a summary by room and every item; no photographs */
+    const P_ONLY = !!o.punchOnly, TITLE = P_ONLY ? m.punchTitle : m.title;
+    const loaded = P_ONLY ? { images: new Map(), missing: [] } : o.loaded || await FR.loadImages(m, o.quality || 'high', o.onProgress);
     const imgs = loaded.images;
-    const doc = EV.pdf.create({ title: m.title + ' — ' + m.where, author: m.preparedBy });
+    const doc = EV.pdf.create({ title: TITLE + ' — ' + m.where, author: m.preparedBy });
     const PW = doc.width, PH = doc.height, ML = 42, W = PW - ML * 2, TOP = 60, BOTTOM = PH - 52;
     const man = { pages: [], rooms: {}, devices: {}, photos: {}, punch: {}, consolidated: {} };
     const info = [];
@@ -1078,14 +1068,14 @@
     pill(FR.POC, ML, cy, 'accent', { solid: true, size: 8 }); cy += 70;
     /* the title on one line when it fits, otherwise broken at its dashes */
     {
-      const big = 30, parts = m.title.split(' – ');
-      const lines = doc.textWidth(m.title, 'bold', big) <= W ? [m.title] : parts.map(function (pt, i) { return (i ? '– ' : '') + pt; });
+      const big = 30, parts = TITLE.split(' – ');
+      const lines = doc.textWidth(TITLE, 'bold', big) <= W ? [TITLE] : parts.map(function (pt, i) { return (i ? '– ' : '') + pt; });
       lines.forEach(function (l) { wrap(l, 'bold', big, W).forEach(function (ll) { T(ll, ML, cy, { font: 'bold', size: big, color: C.white }); cy += big * 1.2; }); });
     }
     T('Generated ' + dt(m.generatedAt) + (m.preparedBy ? '  ·  Prepared by ' + m.preparedBy : ''), ML, band - 24, { size: 9, color: C.sub });
     doc.bookmark('Cover', { y: 0 });
     y = band + 28;
-    const meta = [['Floor', m.floorNumber + (m.designation ? ' — ' + m.designation : '')], ['Rooms audited', String(t.rooms)],
+    const meta = [['Floor', m.floorNumber + (m.designation ? ' — ' + m.designation : '')], P_ONLY ? ['Punch list items', t.punch.open + ' open · ' + t.punch.resolved + ' resolved'] : ['Rooms audited', String(t.rooms)],
       ['Report type', FR.POC + ' — generated from EAVI records'], ['Data as of', m.dataAsOf ? 'Last synchronised ' + dt(m.dataAsOf) : 'Records on the generating device'],
       ['Application', FR.PRODUCT + ' ' + m.appVersion]].concat(m.org ? [['Organization', m.org]] : []);
     const mh = Math.ceil(meta.length / 2) * 26 + 14, mw = (W - 30) / 2;
@@ -1096,46 +1086,23 @@
       T(wrap(x[1], 'bold', 8.8, mw - 4)[0], mx, my + 18.5, { font: 'bold', size: 8.8, color: C.ink });
     });
     y += mh + 16;
-    tiles([{ v: t.rooms, l: 'Rooms audited', s: t.roomsByStatus.complete + ' marked complete' }, { v: t.devices, l: 'AV devices identified', s: t.listed ? t.listed + ' more listed, not yet seen' : U.plural(t.withPhoto, 'device') + ' photographed' },
+    if (P_ONLY) tiles([{ v: t.punch.total, l: 'Punch list items', s: U.plural(m.rooms.filter(function (r) { return r.punch.length; }).length, 'room') + ' with items' }, { v: t.punch.open, l: 'Open', tone: t.punch.open ? 'warn' : null, s: t.punch.resolved + ' resolved' },
+      { v: t.punch.integrator, l: 'AV integrator' }, { v: t.punch.internal, l: 'Internal AV support' }, { v: t.punch.unassigned, l: 'Not yet assigned' }], 5);
+    else tiles([{ v: t.rooms, l: 'Rooms audited', s: t.roomsByStatus.complete + ' marked complete' }, { v: t.devices, l: 'AV devices identified', s: t.listed ? t.listed + ' more listed, not yet seen' : U.plural(t.withPhoto, 'device') + ' photographed' },
       { v: t.photos.total, l: 'Photographs captured', s: t.photos.room + ' room · ' + t.photos.device + ' device' }, { v: t.punch.total, l: 'Punch list items', s: t.punch.open + ' open · ' + t.punch.resolved + ' resolved', tone: t.punch.open ? 'warn' : null }], 4);
     if (m.demo) callout('DEMO DATA — this report contains synthetic records created for evaluation. It does not describe a real environment.', 'warn');
     y = Math.max(y, BOTTOM - 74);
     callout('Confidential. This report contains infrastructure information such as device network addresses and identifiers. Share it only with people who need it. ' +
       'Every value comes from the EAVI records; “Not recorded” means no value was entered.');
-    /* ---- executive overview */
-    section = 'Executive overview'; newPage(); doc.bookmark('Executive overview', { y: y });
-    h1('Executive overview');
-    para(FR.WHAT, { size: 9.3, color: C.ink2, after: 10 });
-    tiles([{ v: t.rooms, l: 'Rooms audited', s: t.roomsByStatus.complete + ' of ' + t.rooms + ' marked complete' }, { v: t.devices, l: 'AV devices identified', s: t.statuses.verified + ' manually verified' },
-      { v: t.ids.slots ? t.ids.pct + '%' : '—', l: 'Identifier fields completed', s: t.ids.stated + ' of ' + t.ids.slots + ' · ' + t.ids.verified + ' verified' }, { v: t.photos.total, l: 'Photographs captured', s: t.photos.room + ' room · ' + t.photos.device + ' device' }], 4);
-    h3('Condition and completeness of the collected information');
-    bullets(FR.summary(m));
-    h3('Punch list', null, 70);
-    {
-      const half = (W - 20) / 2, rowsA = [['Open', t.punch.open], ['Resolved', t.punch.resolved], ['Total', t.punch.total]],
-        rowsB = [['Internal AV support', t.punch.internal], ['AV integrator', t.punch.integrator], ['Not yet assigned', t.punch.unassigned]];
-      ensure(4 * 17 + 10);
-      [[rowsA, 'By status'], [rowsB, 'By who resolves it']].forEach(function (blk, b) {
-        const x = ML + b * (half + 20);
-        doc.rect(x, y, half, 17, { fill: C.navy }); T(blk[1], x + 8, y + 11.5, { font: 'bold', size: 7.8, color: C.white });
-        blk[0].forEach(function (rw, i) {
-          const yy = y + 17 + i * 17;
-          if (i % 2 === 1) doc.rect(x, yy, half, 17, { fill: C.band });
-          T(rw[0], x + 8, yy + 11.5, { size: 8.2, font: i === 2 && b === 0 ? 'bold' : 'regular', color: C.ink });
-          T(String(rw[1]), x + half - 8, yy + 11.5, { font: 'bold', size: 8.2, color: C.navy, align: 'right' });
-          doc.line(x, yy + 17, x + half, yy + 17, { color: C.hair, width: 0.5 });
-        });
-      });
-      y += 4 * 17 + 14;
-    }
+    const pageCells = {};
+    if (!P_ONLY) {
     /* ---- floor summary */
     section = 'Floor summary'; newPage(); doc.bookmark('Floor summary', { y: y });
     h1('Floor summary');
-    const pageCells = {};
-    table([{ l: 'Room', w: 2.2 }, { l: 'Room name', w: 1.3 }, { l: 'Type', w: 1.6 }, { l: 'Inventory', w: 1.25 }, { l: 'Devices', w: 0.85, right: true }, { l: 'Photos', w: 0.8, right: true },
+    table([{ l: 'Room', w: 2.6 }, { l: 'Type', w: 2.1 }, { l: 'Inventory', w: 1.25 }, { l: 'Devices', w: 0.85, right: true }, { l: 'Photos', w: 0.8, right: true },
       { l: 'Identifier fields completed', w: 1.3, right: true }, { l: 'Punch items', w: 1.15, right: true }, { l: 'Page', w: 0.6, right: true }],
       m.rooms.map(function (r) {
-        return [{ t: r.number || r.label, bold: true }, r.name ? r.name : { t: NR, nr: true }, r.type || { t: NR, nr: true }, { t: r.invLabel, tone: TONE[r.invStatus] },
+        return [{ t: r.number || r.label, bold: true }, r.type || { t: NR, nr: true }, { t: r.invLabel, tone: TONE[r.invStatus] },
           String(r.devices.length) + (r.listed.length ? ' + ' + r.listed.length : ''), String(r.stats.photos), r.stats.ids.slots ? r.stats.ids.stated + '/' + r.stats.ids.slots + ' (' + r.stats.ids.pct + '%)' : '—',
           r.punch.length ? r.stats.punchOpen + ' open / ' + r.punch.length : '0', { t: '', onDraw: function (x, yy, page) { pageCells[r.id] = { x: x, y: yy, page: page }; } }];
       }));
@@ -1197,12 +1164,23 @@
       h3('Room punch list', r.punch.length ? r.stats.punchOpen + ' open · ' + (r.punch.length - r.stats.punchOpen) + ' resolved' : 'none', 70);
       if (r.punch.length) r.punch.forEach(punchCard); else callout(FR.NO_PUNCH);
     });
+    }
     /* ---- consolidated punch list */
-    section = 'Consolidated punch list'; newPage(); doc.bookmark('Consolidated punch list', { y: y });
-    h1('Consolidated ' + m.floorLabel + ' punch list');
+    section = P_ONLY ? 'Punch list' : 'Consolidated punch list'; newPage(); doc.bookmark(section, { y: y });
+    h1(P_ONLY ? m.floorLabel + ' punch list' : 'Consolidated ' + m.floorLabel + ' punch list');
     tiles([{ v: t.punch.total, l: 'Total items' }, { v: t.punch.open, l: 'Open', tone: t.punch.open ? 'warn' : null }, { v: t.punch.resolved, l: 'Resolved', tone: t.punch.resolved ? 'ok' : null },
       { v: t.punch.internal, l: 'Internal AV support' }, { v: t.punch.integrator, l: 'AV integrator' }, { v: t.punch.unassigned, l: 'Not yet assigned' }], 6);
     para('Priority is not recorded for punch list items in EAVI, so none is shown. “To be resolved by” is the party that owns the item.', { size: 8.2, color: C.muted, after: 8 });
+    if (P_ONLY) {
+      h3('By room', U.plural(m.rooms.length, 'room'), 60);
+      table([{ l: 'Room', w: 2.6 }, { l: 'Open', w: 0.8, right: true }, { l: 'Resolved', w: 0.9, right: true }, { l: 'AV integrator', w: 1.1, right: true },
+        { l: 'Internal AV support', w: 1.4, right: true }, { l: 'Not yet assigned', w: 1.2, right: true }, { l: 'Total', w: 0.8, right: true }],
+        m.rooms.map(function (r) {
+          const by = function (k) { return r.punch.filter(function (p) { return p.resolver === k; }).length; };
+          return [{ t: r.label, bold: true }, String(r.stats.punchOpen), String(r.punch.length - r.stats.punchOpen), String(by('integrator')), String(by('internal')), String(by('')), r.punch.length ? { t: String(r.punch.length), bold: true } : { t: '0', nr: true }];
+        }).concat([[{ t: 'Floor total', bold: true }, { t: String(t.punch.open), bold: true }, { t: String(t.punch.resolved), bold: true }, { t: String(t.punch.integrator), bold: true },
+          { t: String(t.punch.internal), bold: true }, { t: String(t.punch.unassigned), bold: true }, { t: String(t.punch.total), bold: true }]]), { size: 7.8 });
+    }
     const pcols = [{ l: 'Room', w: 1.6 }, { l: 'Item', w: 1.55, mono: true }, { l: 'What needs to be put right', w: 3.3 }, { l: 'Related device', w: 1.65 }, { l: 'Status', w: 1.0 },
       { l: 'To be resolved by', w: 1.3 }, { l: 'Date identified', w: 1.1 }];
     const prow = function (p) { man.consolidated[p.code] = pg(); return [{ t: p.roomLabel, bold: true }, p.code, p.text, p.device || { t: '—', nr: true }, { t: p.status, tone: p.open ? 'warn' : 'ok' }, p.party, d1(p.added)]; };
@@ -1217,8 +1195,8 @@
     for (let i = 0; i < total; i++) {
       doc.setPage(i);
       if (i > 0) {
-        T(m.title, ML, 33, { font: 'bold', size: 7.6, color: C.navy });
-        T('·  ' + FR.POC.toUpperCase(), ML + doc.textWidth(m.title, 'bold', 7.6) + 6, 33, { font: 'bold', size: 6.4, color: C.accent });
+        T(TITLE, ML, 33, { font: 'bold', size: 7.6, color: C.navy });
+        T('·  ' + FR.POC.toUpperCase(), ML + doc.textWidth(TITLE, 'bold', 7.6) + 6, 33, { font: 'bold', size: 6.4, color: C.accent });
         if (info[i].section) T(U.trunc(info[i].section, 64), ML + W, 33, { size: 7.6, color: C.muted, align: 'right' });
         doc.line(ML, 40, ML + W, 40, { color: C.line, width: 0.6 });
       }
@@ -1230,17 +1208,18 @@
     return { blob: doc.finish(), manifest: man, missing: loaded.missing, pages: total, images: imgs.size };
   };
 
-  /* Generates and saves one export: 'pdf' or 'html'. o: { quality, onProgress }. Records the export in the activity log
+  /* Generates and saves one export: 'pdf' (the audit), 'punch' (the punch list report, no photographs) or 'html'. o: { quality, onProgress }. Records the export in the activity log
      (as every other report does); no other record is touched. */
   FR.download = async function (m, format, o) {
     o = o || {};
-    const loaded = await FR.loadImages(m, o.quality || 'standard', o.onProgress);
-    const out = format === 'html' ? await FR.html(m, { loaded: loaded }) : await FR.pdf(m, { loaded: loaded });
+    const punch = format === 'punch';
+    const loaded = punch ? null : await FR.loadImages(m, o.quality || 'high', o.onProgress);
+    const out = format === 'html' ? await FR.html(m, { loaded: loaded }) : punch ? await FR.pdf(m, { punchOnly: true }) : await FR.pdf(m, { loaded: loaded });
     const ext = format === 'html' ? 'html' : 'pdf', mime = format === 'html' ? 'text/html' : 'application/pdf';
-    const name = m.filename + (format === 'html' ? '_web' : '') + '.' + ext;
+    const name = (punch ? m.punchFilename : m.filename) + (format === 'html' ? '_web' : '') + '.' + ext;
     const res = await EV.saveFile(out.blob, name, mime);
     if (res.ok) {
-      try { store.log({ action: 'exported', entity_type: 'reports', floor_id: m.floorId, summary: m.title + ' (' + FR.POC.toLowerCase() + ') exported as ' + (format === 'html' ? 'web report' : 'PDF') + ' — ' + m.where }); } catch (e) { /* read-only account: nothing to log */ }
+      try { store.log({ action: 'exported', entity_type: 'reports', floor_id: m.floorId, summary: (punch ? m.punchTitle : m.title) + ' (' + FR.POC.toLowerCase() + ') exported as ' + (format === 'html' ? 'web report' : 'PDF') + ' — ' + m.where }); } catch (e) { /* read-only account: nothing to log */ }
     }
     return Object.assign({ filename: name, size: out.blob.size }, res, { missing: out.missing, pages: out.pages });
   };

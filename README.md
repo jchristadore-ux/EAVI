@@ -26,7 +26,7 @@ Version 1.0.0 · 12 November 2026
 | Asset Registry | Every confirmed device with the source of each value, verification status, search and filters, bulk actions, duplicate detection and field-by-field merge |
 | Room directory paste | Paste a room's record from the client's room directory (it has no export): the room and its devices are found, empty fields can be filled in, differences are shown and never overwritten, devices it names that are not recorded can be added as listed |
 | Punch List | Items to put right in each room, typed one per line with who resolves them; resolved / open; Excel and CSV export room by room |
-| Floor Reports | A shareable audit report for one floor (proof of concept): read-only preview, PDF, and a self-contained web report with every room, device, photograph and punch item |
+| Floor Reports | A shareable audit report for one floor (proof of concept): read-only preview, an audit PDF with every room, device, photograph and punch item, and a punch list PDF |
 | Export & Integration | CSV, Excel and JSON by any scope, field mapping to the portal's columns, preview, validation report, export history; exported assets know when they have changed since |
 | *Legacy:* Command Center | Figures computed from the records: audit progress, incomplete device identification, open backlog by priority, outstanding requests, alerts and suggestions |
 | Buildings & Floors | Organization → Building → Floor → Area → Room → Rack → Device, including divisible rooms audited as a combined configuration |

@@ -1,9 +1,9 @@
-/* pages/floorreport.js — Floor Reports: choose a floor, preview its audit report, and save it as a PDF or as a
- * self-contained web report. Read-only: nothing on these pages changes a record. */
+/* pages/floorreport.js — Floor Reports: choose a floor, preview its audit report, and save it as a PDF (the audit,
+ * photographs at the best quality) or as a punch list PDF. Read-only: nothing on these pages changes a record. */
 (function () {
   'use strict';
   const EV = window.EV, h = EV.h, U = EV.U, store = EV.store, ui = EV.ui, icon = EV.icon, R = EV.rules, I = EV.inv, FR = EV.floorReport;
-  const st = { busy: '', progress: '', quality: 'standard', result: null };
+  const st = { busy: '', progress: '', result: null };
   const cache = { key: '', model: null, err: null };
 
   function floorCounts(f) {
@@ -19,7 +19,7 @@
     const buildings = U.sortBy(store.all('buildings').filter(function (b) { return !b.archived; }), function (b) { return b.name; });
     return [
       ui.head({ title: 'Floor Reports', sub: 'A shareable audit report for one floor, built from the recorded rooms, devices, photographs and punch list', chips: ui.chip(FR.POC, 'accent') }),
-      ui.note('info', 'Choose a floor to preview its report. From the preview, save it as a PDF or as a web report: a single file that opens in any browser without signing in to EAVI. Both contain the floor\'s device addresses and identifiers — share them only with people who need them.', { key: 'n' }),
+      ui.note('info', 'Choose a floor to preview its report. From the preview, save the audit as a PDF, or save the punch list on its own. Both contain the floor\'s device addresses and identifiers — share them only with people who need them.', { key: 'n' }),
       buildings.length ? buildings.map(function (b) {
         const floors = R.buildingFloors(b.id);
         return ui.card({ key: b.id, title: b.name || 'Unnamed building' },
@@ -35,15 +35,15 @@
   /* ------------------------------------------------------------------ one floor: preview and export */
   async function run(m, format) {
     if (st.busy) return;
-    st.busy = format; st.progress = 'Preparing photographs…'; st.result = null; EV.redraw();
+    st.busy = format; st.progress = format === 'punch' ? 'Preparing the punch list…' : 'Preparing photographs…'; st.result = null; EV.redraw();
     let last = 0;
     try {
-      const res = await FR.download(m, format, { quality: st.quality, onProgress: function (done, total) {
+      const res = await FR.download(m, format, { quality: 'high', onProgress: function (done, total) {
         st.progress = 'Preparing photographs ' + done + ' of ' + total;
         const now = Date.now(); if (now - last > 250 || done === total) { last = now; EV.redraw(); }
       } });
       st.result = res;
-      if (res.ok) EV.toast((format === 'html' ? 'Web report' : 'PDF') + ' ready: ' + res.filename + ' (' + U.bytes(res.size) + ')', 'ok', 4200);
+      if (res.ok) EV.toast((format === 'punch' ? 'Punch list PDF' : 'Audit PDF') + ' ready: ' + res.filename + ' (' + U.bytes(res.size) + ')', 'ok', 4200);
       else EV.toast(res.message || 'The file could not be saved here.', 'warn', 5000);
     } catch (e) { EV.reportError(e, 'Report not generated'); }
     st.busy = ''; st.progress = ''; EV.redraw();
@@ -65,17 +65,15 @@
     const m = cache.model;
     const busy = !!st.busy;
     const actions = m ? [
-      ui.btn(st.busy === 'pdf' ? 'Generating…' : 'Download PDF', { key: 'pdf', kind: 'primary', icon: 'download', id: 'fr-pdf', disabled: busy, onclick: function () { return run(m, 'pdf'); } }),
-      ui.btn(st.busy === 'html' ? 'Generating…' : 'Download web report', { key: 'html', icon: 'download', id: 'fr-html', disabled: busy, onclick: function () { return run(m, 'html'); } }),
+      ui.btn(st.busy === 'pdf' ? 'Generating…' : 'Download audit PDF', { key: 'pdf', kind: 'primary', icon: 'download', id: 'fr-pdf', disabled: busy, onclick: function () { return run(m, 'pdf'); } }),
+      ui.btn(st.busy === 'punch' ? 'Generating…' : 'Download punch list PDF', { key: 'punch', icon: 'download', id: 'fr-punch', disabled: busy, onclick: function () { return run(m, 'punch'); } }),
       ui.btn('Copy link', { key: 'link', kind: 'ghost', icon: 'share', id: 'fr-link', onclick: function () { return copyLink(f.id); } })
     ] : null;
     return [
       ui.head({ back: '/floor-report', eyebrow: m ? m.building : '', title: m ? m.title : 'Floor report', chips: ui.chip(FR.POC, 'accent'), sub: m ? U.plural(m.totals.rooms, 'room') + ' · ' + U.plural(m.totals.devices, 'device') + ' · ' + U.plural(m.totals.photos.total, 'photograph') + ' · ' + U.plural(m.totals.punch.total, 'punch item') : '', actions: actions }),
       m ? ui.card({ key: 'share', cls: 'fr-share' },
-        h('div.fr-share-row', null,
-          ui.field('Photograph quality in the exported files', ui.seg(st.quality, Object.keys(FR.QUALITY).map(function (k) { return [k, FR.QUALITY[k].label]; }), { wrap: true, onchange: function (v) { st.quality = v; } }), { div: true }),
-          busy ? h('div.fr-progress', { role: 'status' }, icon('refresh', 15), h('span', null, st.progress)) : null),
-        h('p.muted.fr-share-note', null, 'The PDF and the web report are complete, self-contained files: everything below, with every photograph, readable without EAVI. ',
+        busy ? h('div.fr-share-row', null, h('div.fr-progress', { role: 'status' }, icon('refresh', 15), h('span', null, st.progress))) : null,
+        h('p.muted.fr-share-note', null, 'The audit PDF is everything below, with every photograph at full quality. The punch list PDF is the floor\'s punch list on its own: a summary by room, then every item. ',
           'The link opens this read-only page for people signed in to this EAVI workspace; it shows the records as they are when it is opened.'),
         st.result && st.result.ok && st.result.missing && st.result.missing.length ? ui.note('warn', U.plural(st.result.missing.length, 'photograph') + ' could not be loaded and ' + (st.result.missing.length === 1 ? 'is' : 'are') + ' named in the report as “Image file not available”: ' +
           st.result.missing.map(function (x) { return x.code; }).join(', ') + '. Check the connection to the workspace and generate it again.', { key: 'miss' }) : null) : null,

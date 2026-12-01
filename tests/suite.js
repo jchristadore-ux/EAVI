@@ -2895,7 +2895,26 @@
     assert(txt.indexOf('(' + FRP.NO_PUNCH + ')') >= 0, 'a room without punch items says so');
     [x.cam.code, x.disp.code, x.bar.code, 'N/A', 'PROOF OF CONCEPT'].forEach(function (sv) { assert(txt.indexOf('(' + sv) >= 0, 'the PDF shows ' + sv); });
     assert(/\/Outlines \d+ 0 R \/PageMode \/UseOutlines/.test(txt) && /<< \/Type \/Outlines \/First \d+ 0 R \/Last \d+ 0 R \/Count \d+ >>/.test(txt), 'bookmarks');
-    eq((txt.match(/<< \/Title <FEFF[0-9A-F]*> \/Parent/g) || []).length, 4 + m.rooms.length + 1, 'one bookmark per section and per room');
+    eq((txt.match(/<< \/Title <FEFF[0-9A-F]*> \/Parent/g) || []).length, 3 + m.rooms.length + 1, 'one bookmark per section and per room');
+    assert(txt.indexOf('(Executive overview') < 0 && txt.indexOf('(Room name') < 0, 'no executive overview, no room name column');
+  });
+  test('punch list PDF: the floor\'s punch list on its own, a summary by room and every item, with no photographs', async function () {
+    const x = await reportFloor();
+    const m = FRP.build(x.f.id);
+    const out = await FRP.pdf(m, { punchOnly: true });
+    await save('floor_punch_list_test.pdf', out.blob);
+    const bytes = new Uint8Array(await out.blob.arrayBuffer());
+    let txt = ''; for (let i = 0; i < bytes.length; i++) txt += String.fromCharCode(bytes[i]);
+    assert(txt.indexOf('%PDF-1.4') === 0 && /%%EOF\n$/.test(txt), 'PDF header and trailer');
+    eq((txt.match(/\/Type \/Page /g) || []).length, out.pages, 'page count');
+    assert(/20th Floor – Punch List$/.test(m.punchTitle) && /_Floor_20_Punch_List_/.test(m.punchFilename), 'titled and named as the punch list: ' + m.punchTitle);
+    eq((txt.match(/\/Subtype \/Image/g) || []).length, 0, 'no photographs');
+    eq(out.missing.length, 0, 'no photograph is reported missing');
+    m.punch.forEach(function (p) { assert(out.manifest.consolidated[p.code] != null && txt.indexOf('(' + p.code) >= 0, 'every item: ' + p.code); });
+    assert(txt.indexOf('(By room') >= 0 && txt.indexOf('(Floor total') >= 0, 'a summary by room with the floor total');
+    m.rooms.forEach(function (r) { eq(out.manifest.rooms[r.id], undefined, 'no room section: ' + r.label); });
+    assert(txt.indexOf('(Floor summary') < 0 && txt.indexOf('(Executive overview') < 0, 'only the punch list');
+    eq((txt.match(/<< \/Title <FEFF[0-9A-F]*> \/Parent/g) || []).length, 2, 'bookmarks: cover and punch list');
   });
   test('floor report web page: one self-contained file that loads nothing and connects nowhere, shows every room, device, photograph and punch item, keeps record text as text, and opens pictures full size', async function () {
     const x = await reportFloor();
@@ -2927,7 +2946,7 @@
       assert(!d.getElementById('lb').classList.contains('on'), 'and closes');
     } finally { frame.remove(); URL.revokeObjectURL(url); }
   });
-  test('floor reports in the application: chosen from the floor or the menu, previewed read-only with the photographs, saved as PDF or web report, the export logged and no record changed', async function () {
+  test('floor reports in the application: chosen from the floor or the menu, previewed read-only with the photographs, saved as the audit PDF or the punch list PDF, the export logged and no record changed', async function () {
     const x = await reportFloor();
     EV.go('/rooms/floor/' + x.f.id); await wait(120);
     document.getElementById('floor-report').click(); await wait(150);
@@ -2937,7 +2956,9 @@
     eq(page.querySelectorAll('.fr-room').length, 3, 'every room is in the preview');
     assert(!page.querySelector('.fr-paper input, .fr-paper textarea, .fr-paper select'), 'the preview edits nothing');
     assert(page.querySelectorAll('.fr-paper .fr-imgbtn img').length >= 4, 'photographs are shown');
-    assert(document.getElementById('fr-pdf') && document.getElementById('fr-html') && document.getElementById('fr-link'), 'PDF, web report and link');
+    assert(document.getElementById('fr-pdf') && document.getElementById('fr-punch') && document.getElementById('fr-link') && !document.getElementById('fr-html'), 'audit PDF, punch list PDF and link; no web report download');
+    assert(!page.querySelector('.fr-share .seg, .fr-share select') && !/Photograph quality/.test(page.textContent), 'no photograph quality choice: always the best');
+    assert(!/Executive overview/.test(page.textContent) && !Array.prototype.some.call(page.querySelectorAll('.fr-paper th'), function (th) { return th.textContent === 'Room name'; }), 'no executive overview, no room name column');
     EV.go('/floor-report'); await wait(120);
     assert(Array.prototype.some.call(document.querySelectorAll('.page .row'), function (r) { return /Floor 20/.test(r.textContent) && /3 rooms/.test(r.textContent); }), 'the floor is offered in the list');
     /* saving: the file is handed over, the export is logged; nothing else changes */
@@ -2946,12 +2967,12 @@
     const realSave = EV.saveFile, got = [];
     EV.saveFile = function (blob, name, mime) { got.push([name, mime, blob.size]); return Promise.resolve({ ok: true, via: 'test' }); };
     try {
-      const r1 = await FRP.download(m, 'pdf'), r2 = await FRP.download(m, 'html');
+      const r1 = await FRP.download(m, 'pdf'), r2 = await FRP.download(m, 'punch');
       eq([r1.ok, r2.ok, got.length], [true, true, 2]);
-      assert(/Floor_20_AV_Environment_Audit_Report_Test_Tower_\d{4}-\d\d-\d\d\.pdf$/.test(got[0][0]) && got[0][1] === 'application/pdf' && /_web\.html$/.test(got[1][0]), 'file names: ' + got.map(function (g) { return g[0]; }).join(', '));
+      assert(/Floor_20_AV_Environment_Audit_Report_Test_Tower_\d{4}-\d\d-\d\d\.pdf$/.test(got[0][0]) && got[0][1] === 'application/pdf' && /Floor_20_Punch_List_Report_Test_Tower_\d{4}-\d\d-\d\d\.pdf$/.test(got[1][0]) && got[1][1] === 'application/pdf', 'file names: ' + got.map(function (g) { return g[0]; }).join(', '));
     } finally { EV.saveFile = realSave; }
     eq(JSON.stringify(['rooms', 'devices', 'photos', 'punch_items'].map(function (tb) { return store.all(tb).map(function (r) { return r.id + r.updated_at; }); })), before, 'no record was changed');
-    assert(store.all('activity_log').filter(function (l) { return l.action === 'exported' && /20th Floor – AV Environment Audit/.test(l.summary); }).length >= 2, 'each export is in the change history');
+    assert(store.all('activity_log').filter(function (l) { return l.action === 'exported' && /20th Floor – (AV Environment Audit|Punch List)/.test(l.summary); }).length >= 2, 'each export is in the change history');
     /* a read-only account sees and saves the report too */
     store.readOnly = true;
     try { EV.go('/floor-report/' + x.f.id); await wait(120); assert(document.querySelectorAll('.fr-room').length === 3 && !document.getElementById('fr-pdf').disabled, 'read-only accounts can open and save it'); }
