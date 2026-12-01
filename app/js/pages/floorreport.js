@@ -38,7 +38,7 @@
     st.busy = format; st.progress = format === 'punch' ? 'Preparing the punch list…' : 'Preparing photographs…'; st.result = null; EV.redraw();
     let last = 0;
     try {
-      const res = await FR.download(m, format, { quality: 'high', onProgress: function (done, total) {
+      const res = await FR.download(m, format, { quality: 'email', onProgress: function (done, total) {
         st.progress = 'Preparing photographs ' + done + ' of ' + total;
         const now = Date.now(); if (now - last > 250 || done === total) { last = now; EV.redraw(); }
       } });
@@ -73,7 +73,7 @@
       ui.head({ back: '/floor-report', eyebrow: m ? m.building : '', title: m ? m.title : 'Floor report', chips: ui.chip(FR.POC, 'accent'), sub: m ? U.plural(m.totals.rooms, 'room') + ' · ' + U.plural(m.totals.devices, 'device') + ' · ' + U.plural(m.totals.photos.total, 'photograph') + ' · ' + U.plural(m.totals.punch.total, 'punch item') : '', actions: actions }),
       m ? ui.card({ key: 'share', cls: 'fr-share' },
         busy ? h('div.fr-share-row', null, h('div.fr-progress', { role: 'status' }, icon('refresh', 15), h('span', null, st.progress))) : null,
-        h('p.muted.fr-share-note', null, 'The audit PDF is everything below, with every photograph at full quality. The punch list PDF is the floor\'s punch list on its own: a summary by room, then every item. ',
+        h('p.muted.fr-share-note', null, 'The audit PDF is everything below, with every photograph, kept under 14 MB so it can be attached to an e-mail: each photograph is as large as that allows. The punch list PDF is the floor\'s punch list on its own: a summary by room, then every item. ',
           'The link opens this read-only page for people signed in to this EAVI workspace; it shows the records as they are when it is opened.'),
         st.result && st.result.ok && st.result.missing && st.result.missing.length ? ui.note('warn', U.plural(st.result.missing.length, 'photograph') + ' could not be loaded and ' + (st.result.missing.length === 1 ? 'is' : 'are') + ' named in the report as “Image file not available”: ' +
           st.result.missing.map(function (x) { return x.code; }).join(', ') + '. Check the connection to the workspace and generate it again.', { key: 'miss' }) : null) : null,

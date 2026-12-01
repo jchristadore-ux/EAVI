@@ -176,6 +176,36 @@
     } catch (e) { return null; }
   };
 
+  /* The largest JPEG of a photograph that fits a byte budget: decoded once, then encoded at quality q with the long edge
+     cut until the file fits (never above maxEdge, never below minEdge; at minEdge the quality drops to 0.7). Returns
+     { bytes, width, height, edge } or null when the image cannot be read. */
+  P.jpegFit = async function (photo, budget, maxEdge, q, minEdge) {
+    const blob = await P.getBlob(photo, false);
+    if (!blob) return null;
+    try {
+      const li = await loadImage(blob);
+      try {
+        const full = Math.max(li.img.naturalWidth || li.img.width, li.img.naturalHeight || li.img.height) || maxEdge;
+        const min = Math.min(minEdge || 800, full);
+        async function enc(edge, qq) {
+          const c = drawScaled(li.img, edge, 0);
+          const flat = document.createElement('canvas'); flat.width = c.width; flat.height = c.height;
+          const ctx = flat.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, flat.width, flat.height); ctx.drawImage(c, 0, 0);
+          const out = await canvasBlob(flat, 'image/jpeg', qq);
+          return { bytes: new Uint8Array(await readBuffer(out)), width: flat.width, height: flat.height, edge: edge };
+        }
+        let edge = Math.min(maxEdge, full), r = await enc(edge, q);
+        for (let i = 0; i < 6 && r.bytes.length > budget && edge > min; i++) {
+          /* file size follows the pixel area: aim just under the budget */
+          edge = Math.max(min, Math.floor(edge * Math.min(0.92, Math.sqrt(budget / r.bytes.length) * 0.97)));
+          r = await enc(edge, q);
+        }
+        if (r.bytes.length > budget) r = await enc(min, 0.7);
+        return r;
+      } finally { URL.revokeObjectURL(li.url); }
+    } catch (e) { return null; }
+  };
+
   /* ------------------------------------------------------------------ queries */
   function newest(list) { return U.sortBy(list, function (p) { return p.taken_at || p.created_at; }, true); }
   P.forAudit = function (auditId) { return newest(store.by('photos', 'audit_id', auditId)); };

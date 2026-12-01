@@ -90,8 +90,11 @@ navigation lists every floor; **Floor report** in a floor's header (Room Invento
 - **Download punch list PDF**: the floor's punch list on its own. Cover (*<organization> – <nth> Floor – Punch List*,
   item totals), a summary by room (open, resolved, AV integrator, internal AV support, not yet assigned, total, with
   the floor total), then every open item and every resolved item. No photographs.
-- **Photograph quality**: always the best rendition (long edge 2,048 px, JPEG 0.86); there is no choice to make.
-  Originals are never changed. A photograph whose image file cannot be loaded
+- **Photograph size**: the audit PDF is kept under 14 MB so it can be attached to an e-mail (about 19 MB once the
+  attachment is encoded, under the usual 20 MB message limit). Each photograph gets an even share of what is left and
+  keeps the largest size that fits it (long edge up to 2,048 px, JPEG 0.85; never below 800 px, where the quality drops
+  to 0.70 if needed); a photograph that needs less leaves more for the others. There is no choice to make. Originals
+  are never changed. A photograph whose image file cannot be loaded
   (not on the device and not reachable in the workspace) is shown as *Image file not available* with its ID; no other picture takes its place.
 
 **Trimmed 30 November 2026 (owner's request).** The cover reads *<organization> – <nth> Floor – AV Environment

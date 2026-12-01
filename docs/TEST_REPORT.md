@@ -38,6 +38,10 @@ What was tested, how, with what result — and what was not. Date of this run: *
 > `tbl1`, which Excel refuses; fixed). The validator now opens each workbook in its own Excel instance. AI
 > identification was exercised only against a stand-in service: **no real AI provider was called** (§7).
 >
+> **Later run, 1 December 2026 (audit PDF fits an e-mail):** 91 tests; **91 pass**. New test: a large photograph keeps
+> its full size when its share allows, is cut (not below 800 px) to meet a smaller share, small photographs are not cut,
+> and a smaller limit gives smaller photographs with every one still included.
+>
 > **Later run, 1 December 2026 (floor report changes):** 90 tests; **90 pass**, in headless Google Chrome on Linux. New
 > test: the punch list PDF (valid structure, titled and named as the punch list, no photographs, every item placed, a
 > summary by room with the floor total, no room sections or floor summary). The audit PDF test now also checks there

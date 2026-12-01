@@ -2898,6 +2898,34 @@
     eq((txt.match(/<< \/Title <FEFF[0-9A-F]*> \/Parent/g) || []).length, 3 + m.rooms.length + 1, 'one bookmark per section and per room');
     assert(txt.indexOf('(Executive overview') < 0 && txt.indexOf('(Room name') < 0, 'no executive overview, no room name column');
   });
+  test('audit PDF fits an e-mail: each photograph keeps the largest size its share of 14 MB allows, small photographs are not cut', async function () {
+    const x = await reportFloor();
+    const c = document.createElement('canvas'); c.width = 2400; c.height = 1600;
+    const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 2400, 1600); gr.addColorStop(0, '#234'); gr.addColorStop(1, '#c84'); g.fillStyle = gr; g.fillRect(0, 0, 2400, 1600);
+    g.fillStyle = '#fff'; g.font = '28px sans-serif'; for (let i = 0; i < 50; i++) g.fillText('SN-' + (100000 + i * 7919) + '  MAC 00:10:7F:E7:3A:' + (10 + i) + '  rack label line ' + i, 20 + (i % 3) * 30, 32 * i + 30);
+    const blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.95); });
+    const ph = (await EV.photos.ingest([new File([blob], 'big.jpg', { type: 'image/jpeg' })], { room: store.get('rooms', x.rA.id), category: 'Other' }))[0];
+    const big = await EV.photos.jpegFit(ph, 50 * 1048576, 2048, 0.85, 800);
+    assert(big && big.edge === Math.max(big.width, big.height) && big.edge >= 1600, 'with room to spare the photograph keeps its full size (' + (big && big.edge) + ' px)');
+    const target = Math.floor(big.bytes.length / 3);
+    const fit = await EV.photos.jpegFit(ph, target, 2048, 0.85, 800);
+    assert(fit.bytes.length <= target && Math.max(fit.width, fit.height) < big.edge && Math.max(fit.width, fit.height) >= 800, 'a tighter share is met by cutting the size, not below 800 px (' + fit.bytes.length + ' of ' + target + ' bytes, ' + fit.edge + ' px)');
+    store.update('photos', ph.id, { deleted_at: U.now() });
+    const m = FRP.build(x.f.id);
+    eq(FRP.EMAIL_BYTES, 14 * 1024 * 1024, 'the limit is 14 MB');
+    const L = await FRP.loadImages(m, 'email');
+    L.images.forEach(function (j) { eq([j.width, j.height], [320, 240], 'small photographs keep their full size'); });
+    const keep = [FRP.EMAIL_BYTES, FRP.EMAIL_OVERHEAD, FRP.EMAIL_MIN_SHARE];
+    try {
+      FRP.EMAIL_OVERHEAD = 0; FRP.EMAIL_MIN_SHARE = 1; FRP.EMAIL_BYTES = 0;
+      let sum = 0; L.images.forEach(function (j) { sum += j.bytes.length; });
+      FRP.EMAIL_BYTES = Math.floor(sum * 0.6);
+      const S = await FRP.loadImages(m, 'email');
+      let sum2 = 0; S.images.forEach(function (j) { sum2 += j.bytes.length; });
+      eq(S.images.size, L.images.size, 'every photograph is still included');
+      assert(sum2 < sum, 'a smaller limit gives smaller photographs (' + sum2 + ' < ' + sum + ' bytes)');
+    } finally { FRP.EMAIL_BYTES = keep[0]; FRP.EMAIL_OVERHEAD = keep[1]; FRP.EMAIL_MIN_SHARE = keep[2]; }
+  });
   test('punch list PDF: the floor\'s punch list on its own, a summary by room and every item, with no photographs', async function () {
     const x = await reportFloor();
     const m = FRP.build(x.f.id);

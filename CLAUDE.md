@@ -157,6 +157,9 @@ powershell -ExecutionPolicy Bypass -File tools\validate-outputs.ps1   # check th
   quality (no choice), no web report download. New **punch list PDF** (`FR.download(m, 'punch')`, `FR.pdf(m, {
   punchOnly: true })`): cover, summary by room, every item, no photographs. `FR.html` stays (tested, not offered).
 - 90 tests pass (`docs/TEST_REPORT.md`), run in headless Chrome on Linux.
+- Same day: the Floor 20 audit PDF was 65.6 MB at 2,048 px (169 photographs), too large to e-mail. It is now kept under
+  14 MB (`FR.EMAIL_BYTES`, quality `'email'`, `P.jpegFit`): each photograph gets an even share and keeps the largest
+  size that fits. Measured on the live data at fixed sizes: 1,600 px 33 MB, 1,280 px 22 MB, 1,024 px 12 MB. 91 tests.
 
 ## Open items, in priority order
 

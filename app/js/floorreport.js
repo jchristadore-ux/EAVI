@@ -17,7 +17,11 @@
   FR.NO_PUNCH = 'No punchlist items currently recorded for this room.';
   /* image renditions: the long edge in pixels and the JPEG quality. Standard keeps a whole floor small enough to e-mail;
      high keeps more detail for zooming in. Originals are never changed. */
-  FR.QUALITY = { standard: { edge: 1280, q: 0.8, label: 'Standard (smaller file)' }, high: { edge: 2048, q: 0.86, label: 'High (larger file)' } };
+  FR.QUALITY = { standard: { edge: 1280, q: 0.8, label: 'Standard (smaller file)' }, high: { edge: 2048, q: 0.86, label: 'High (larger file)' },
+    email: { edge: 2048, q: 0.85, label: 'Fits an e-mail' } };
+  /* the audit PDF is sent by e-mail: 14 MB stays under the usual 20 MB message limit once the attachment is encoded
+     (about a third larger). Pages, text and fonts are allowed 0.6 MB; no photograph is cut below 40 KB. */
+  FR.EMAIL_BYTES = 14 * 1024 * 1024; FR.EMAIL_OVERHEAD = 600 * 1024; FR.EMAIL_MIN_SHARE = 40 * 1024;
   FR.WHAT = 'Each room on the floor was visited and its AV equipment photographed and recorded in EAVI: device category, ' +
     'manufacturer and model, serial number, MAC address, IP address and switch port, each with how it was verified, together ' +
     'with photographs of the room and of each device, and a punch list of what needs to be put right in the room and who is ' +
@@ -447,14 +451,25 @@
   FR.loadImages = async function (m, quality, onProgress) {
     const qq = FR.QUALITY[quality] || FR.QUALITY.high;
     const ids = FR.photoIds(m), images = new Map(), missing = [];
-    let next = 0, done = 0;
+    let next = 0, done = 0, used = 0, held = 0;
+    /* 'email': the whole PDF stays under FR.EMAIL_BYTES. Each photograph gets an even share of what is left, so a
+       photograph that needs less leaves more for the ones after it; within its share it keeps the largest size. */
+    const email = quality === 'email', pool = FR.EMAIL_BYTES - FR.EMAIL_OVERHEAD;
     async function worker() {
       while (next < ids.length) {
         const id = ids[next++];
         const ph = store.get('photos', id);
         let j = null;
-        try { j = ph ? await P.jpegFor(ph, qq.edge, qq.q) : null; } catch (e) { j = null; }
-        if (j) images.set(id, j); else missing.push({ id: id, code: ph ? ph.code : '' });
+        try {
+          if (!ph) j = null;
+          else if (email) {
+            /* photographs being encoded in the other workers hold their share until they finish */
+            const share = Math.max(FR.EMAIL_MIN_SHARE, Math.floor((pool - used - held) / Math.max(1, ids.length - next + 1)));
+            held += share;
+            try { j = await P.jpegFit(ph, share, qq.edge, qq.q, 800); } finally { held -= share; }
+          } else j = await P.jpegFor(ph, qq.edge, qq.q);
+        } catch (e) { j = null; }
+        if (j) { images.set(id, j); used += j.bytes.length; } else missing.push({ id: id, code: ph ? ph.code : '' });
         done++;
         if (onProgress) { try { onProgress(done, ids.length); } catch (e) { /* ignore */ } }
       }
@@ -733,7 +748,7 @@
      load nothing and connect nowhere. Returns { blob, missing, images }. */
   FR.html = async function (m, o) {
     o = o || {};
-    const loaded = o.loaded || await FR.loadImages(m, o.quality || 'high', o.onProgress);
+    const loaded = o.loaded || await FR.loadImages(m, o.quality || 'email', o.onProgress);
     const uri = new Map();
     loaded.images.forEach(function (j, id) { uri.set(id, 'data:image/jpeg;base64,' + b64(j.bytes)); });
     const X = {
@@ -777,7 +792,7 @@
     o = o || {};
     /* punchOnly: the punch list report: cover, a summary by room and every item; no photographs */
     const P_ONLY = !!o.punchOnly, TITLE = P_ONLY ? m.punchTitle : m.title;
-    const loaded = P_ONLY ? { images: new Map(), missing: [] } : o.loaded || await FR.loadImages(m, o.quality || 'high', o.onProgress);
+    const loaded = P_ONLY ? { images: new Map(), missing: [] } : o.loaded || await FR.loadImages(m, o.quality || 'email', o.onProgress);
     const imgs = loaded.images;
     const doc = EV.pdf.create({ title: TITLE + ' — ' + m.where, author: m.preparedBy });
     const PW = doc.width, PH = doc.height, ML = 42, W = PW - ML * 2, TOP = 60, BOTTOM = PH - 52;
@@ -1213,7 +1228,7 @@
   FR.download = async function (m, format, o) {
     o = o || {};
     const punch = format === 'punch';
-    const loaded = punch ? null : await FR.loadImages(m, o.quality || 'high', o.onProgress);
+    const loaded = punch ? null : await FR.loadImages(m, o.quality || 'email', o.onProgress);
     const out = format === 'html' ? await FR.html(m, { loaded: loaded }) : punch ? await FR.pdf(m, { punchOnly: true }) : await FR.pdf(m, { loaded: loaded });
     const ext = format === 'html' ? 'html' : 'pdf', mime = format === 'html' ? 'text/html' : 'application/pdf';
     const name = (punch ? m.punchFilename : m.filename) + (format === 'html' ? '_web' : '') + '.' + ext;
